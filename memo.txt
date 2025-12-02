@@ -65,3 +65,217 @@ dialog系はdialogFormにucを引数として渡して扱う
 /*
  treeをPanelに変更。
 */
+
+////MemoryPack
+/*
+ 速度 > 圧縮率
+ 基本的に日本語のシリアライズを行うので必ずOptionでUTF-16に設定。
+    //MemoryPackSerializerOptions.Utf16
+ デシリアライズ先は基本的に使いまわすので上書きを利用する
+*/
+
+
+
+////Listの遅延初期化について
+/*
+
+ arrayPoolでもリストをキャッシュする => Desirializeによる上書きと使用メモリ自体は変わらない。最初の初期化タイミングについては考える必要あるが、それ以降については上書き処理で考える
+ static(instanceを保持するglobal)を分けて初期化のタイミングを分けるのはあり。その場合subscribeもされていないはずなので問題ない
+
+ MemoryPackのDesirializeによる上書きを使用するので純粋にLazy<List>だとListに対する参照が切れていてGCが起こるはず
+ 中間にラッパーを挟んで初期化処理を行う、Lazyの初期化でArrayPoolを介す、自前で遅延初期化を組むのいずれかで対応
+
+ Lazyで一度取った値を以降は上書き処理する方法も無理(Lazy.Valueはgetのみ可能)
+
+
+*/
+
+
+////複数種類のノード間のつながりを検索して表示できるようにする
+/*
+ ファイルを選択するNode
+ string, int 
+
+ Dictionary<int, List<int>>でエッジを検索する
+ 　lookup(多対応不変)など色々検討したが一旦これに決定
+ 　変更可能、1:n対応で高速の検索、serializeのパフォーマンスがいい方法見つけたらまた考える
+
+ ここで得られるintから更にstringを持ってくる必要があるので、Node自体もDictionary<int, string>
+ 　=>これだと全要素列挙が遅くなる。できればlistがいい。
+ 　=>Dictionaly<int(id), int(listのindex)>を挟んでlistの直接参照を行う？
+    =>インデックス変更時に必要な処理。インデックス自体を獲得、listに変更を加える。その変更をDictionaryに反映
+
+ 　=>追加するときに空いているKey(基本最後に追加したKey+1)を持っている必要がある。
+
+ =>自作クラスでDictionaryとintをラッピング
+ 　=>Dictionaryで上書き処理がされるか確認が必要
+   =>確認した限りでは上書きされている
+
+
+   deleteと並べ替えが重いが、そもそも重いし頻度が少ないはず
+
+*/
+
+
+//実態
+////idは不変、要素の削除も考える必要がある。
+List<class(int(id), string)>
+
+//idからstringを即座に取り出すための中継
+////複数取り出す可能性が高いのでidに対して線形探索したくない
+Dictionary<int(id), int(index)>
+
+////idから対応するn個の他種類のidを取り出す
+//Dictionary<int(id), List<int>(探すid)>
+
+______対称
+
+
+
+remove
+//indexを受け取って削除する。重い
+//idを要素から受け取る、List自身から削除、Edge1(Dictionary<int, List<int>>)からつながりを持つ相手をidで検索（spanとして受け取る）
+// => foreachで対象からのつながりEdge1'を削除(相手のidで検索してListからRemove)、終了後にEdge1から削除。自分の持つEdgeの数だけ繰り返す。
+// => =>indexを使ってRemoveAt、indexを用いてSpanに切り出してforeachとidでDictionary<int, int>の対応する要素のindexを-1していく。
+
+
+
+
+
+
+enumString
+/*
+        /*
+        //　get{} を用いてGlobal内のstringへの参照だけを返す形式
+        //size 1
+        int size = Unsafe.SizeOf<MainTextsString>();
+        //struct内でGlobal内のstringから参照を受け取る形式
+        //size 8
+        int testSize = Unsafe.SizeOf<TestString>();
+
+        */
+
+    =>インライン化されているはず
+*/
+
+
+
+TNode,TNodeEnum
+INodeData
+    =>扱っているのはあくまでもフォルダ名なので、もし追加データ等あればフォルダ内にファイル作成して管理してしまえばよい
+    =>NodeDataの中に用意するのは少量とはいえメモリを圧迫する
+
+
+///// PieceTable
+
+PieceTable (List)
+ もともとのテキストをMemoryMappedFile
+    =>　配列として生成すると巨大なうえに毎回サイズが異なるのでArrayPoolにもそぐわない上にLOHに割り当てられる可能性がある
+    =>　　だからといってチャンク方式にするのはかなり頻繁に行うspanによる抜き出しの性能を悪化させる。
+
+    MemoryMappedFileを保持しておいてunsafe *byteを用いてspanを生成(6.958 ns) これを切り出して、用意しておいたchar配列(list?)　をrefで渡してDesirialize(span生成までと合計して100要素でsliceしたベンチマークが8.747 ns)
+        =>採用
+
+
+
+    ファイル書き込みはPipeWriterを用いて行う(恐らく内部配列の再割り当てに起因して、byteを挟む場合と比べて遅いが、要素数が増えるにつれGCで有利)
+        パフォーマンス的に最適化したくなったらPipeWriter越しのfile書き込みの内部実装頑張って読み解いて自作クラスを作る。
+        　//MemoryPack.Core/Internal/ReusableLinkedArrayBufferWriter.cs IBuffer実装はあたりを参考に最適化する
+
+
+ 追加のテキスト char[] で保持
+ （編集量が増えてくるとpieceTableのサイズとstringBuilderのサイズが二重にメモリを圧迫するので、手動でUndoなどを切り落とす代わりに現在のテキストをファイルに
+ 書き込んで編集を再開する機能をつける。ファイル開いた時の文章は保持しておきたいかも)
+
+Piece
+ (int)開始場所と(int)そこからの長さ、addElement(bool) 
+ =>9byte => struct
+ bool(\nを持つかどうか) \nを含む場合はpieceを区切る。
+
+ 1Byte
+
+自動改行
+　widthとfontSizeからマージンをつけた文字数を獲得しておいて、行が長くなったら折り返し
+    =>pieceTableのサイズが大きくなりやすくなってInsertの処理が重くなるが、代わりに行関係のパフォーマンス軽くできるはず
+
+
+現在の操作場所 => pieceTable内のindexとそこからの距離。index内の長さを保持して都度比較
+ この位置への割り込みや削除はpiece(長さ)の分割や追加で対処
+ フォントサイズを整数値に限定して別Listで行単位の管理することでかなり計算量を軽減できるはず(マウス操作によるpieceの探索、折り返しの計算、再計算)
+
+IME変換が終了したタイミングでInsert
+
+List形式
+ 木構造でないのでNodeを作らない。Piece自体のサイズが小さく済む。structのListなのでClearも簡便で早い。
+
+ マウスで操作位置を変更するときの計算量がO(n)になる => 
+
+
+行ごとに含むPieceのindexを保持するListを生成
+List<struct> where: int二つ、最初のindexとそこからの距離 bool 前の行から/nによる改行をされたものかどうか。
+Insertや削除が起きた場合にそれ以降の部分を処理。場合によってはその行のPiece操作と次の行のRemoveAtで済むはず
+
+
+ファイル読み込み
+	MemoryMappedFileを保持しておいてunsafeを使ってspanに切り出す。
+	MemoryMarshar.Cast<byte,char>を使ってcharのサイズに変更切り出す
+	この変換は影響ほぼ0(変換処理足したほうがなんか早かった)
+	
+char[2048]の書き込み結果
+| Method                     | Mean     | Error    | StdDev   | Gen0   | Allocated |
+|--------------------------- |---------:|---------:|---------:|-------:|----------:|
+| SyncMemoryPackToArray      | 50.84 us | 0.968 us | 1.152 us | 0.2441 |   4.27 KB |
+| AsyncMemoryPack_PipeWriter | 70.55 us | 1.233 us | 0.962 us |      - |   1.34 KB |
+| Async_StreamWrieter        | 90.87 us | 1.808 us | 3.214 us | 0.4883 |   8.58 KB |
+
+	=>PipeWriterでいい。
+	ただし、fileStreamの性質上、上書きの際は以前のデータサイズを残すので、読み込みの際のspanがとても大きくなり、
+	かなり遅くなる。=>アトミックセーブ方式で毎回ファイルを置き換える。
+
+
+実文章の生成
+　
+
+////list
+listの中に生成する時点で値型も参照型もヒープに乗る
+ listのコピーを作る操作(insertとかで使う)自体は参照型のほうが基本早い。(sizeが4-8byte)
+ 一方でデータごとに余分なサイズが生じたりデータ操作ごとに参照追うことになるので頻繁な操作はstructのほうが早い
+ listのデータを減らすときにstructならCount(_size)変更だけで済む
+    =>この性質を利用して操作位置をlistの最後の要素にする。操作位置が頻繁にランダム変更されるわけじゃないのでマウス操作などで変更があった際のみ
+    　☆（編集個所を選択したら連続して編集することが多い）
+    　リストの以降の要素をarrayPoolから貰ってきた配列にset(不変)し、bool値で処理を切り替え。
+    　リストのコピーと_sizeの変更だけで以降の挿入削除処理がO(1)で行える
+
+
+
+PieceTableTextBox
+    Paintに必要なデータ
+        Font(heightをintでキャッシュ), PieceTable, LineData, 
+        現在選択しているpieceのインデックス、現在の行のインデックス、行内の文字数、行の一番最初のpieceのインデックス、heightから算出した文字数
+
+        入力された内容をpieceTableに反映する。
+
+
+
+
+
+
+
+stringBuilder
+ =>キャパシティの超過を起こすとチャンクが生成される。
+ チャンクの探索を行うことになるので数が増えるとパフォーマンスが落ちる
+ 
+ 初期キャパシティを大きく確保する。とりあえず1000以上。
+ stringBuilderのサイズも表示できるようにしてstring化の目安にするといいかも
+
+ CopyTo(ReadOnlySpan)
+ 
+ 
+
+ 12/07
+ textScreenIndexとalignmentMessageを整理した。
+ pieceTableのTextBoxをテストする
+
+ 12/9
+ PieceTableの分岐構築とIbufferWriterの作成。
+ 分岐構築の続きから

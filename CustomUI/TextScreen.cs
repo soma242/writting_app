@@ -1,9 +1,12 @@
 ﻿using PublishStructure;
 using System;
 using System.Collections.Generic;
+using System.Net.Mime;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 using writting_app.MessageInstance;
+using writting_app.MyPieceTable;
 
 namespace writting_app.CustomUI;
 
@@ -15,9 +18,28 @@ internal class TextScreen : SplitContainer
 
     public int screenIndex { get; private set; }
 
+    private List<IDisposable> disposables;
+
+    private Control? content;
+
+    private System.Windows.Forms.Timer resizeTimer;
+    private bool resized;
+
+
+    //Pub先でint生成するよりこっちで一回判定するほうが安いはず
+    private int pastWidth;
+
+    public ScreenSetting screenSetting { get; private set; }
+
     public TextScreen()
     {
+        this.Resize += ResizeScreen;
+
+        pastWidth = Width;
+
         screenIndex = GlobalScreenIndex.GetScreenIndex();
+
+        screenSetting = new ScreenSetting(GlobalFontSetting.GetGeneralFont(), screenIndex);
 
         InitializeSplitContainerSetting();
 
@@ -27,14 +49,47 @@ internal class TextScreen : SplitContainer
 
         InitializeComboBox();
 
+        SubscribeScreenChange();
 
+        resizeTimer = new System.Windows.Forms.Timer { Interval = 500 };
+        resizeTimer.Tick += (s, e) => { resized = false; resizeTimer.Stop(); };
+
+
+    }
+
+    private void SubscribeScreenChange()
+    {
+        disposables = new List<IDisposable>();
+        /*
+        var mainTextSub = GlobalMessagePipe.GetSubscriber<int, ScreenMainTextMessage>();
+        var d = mainTextSub.Subscribe(screenIndex, get =>
+        {
+            Panel2.Controls.Remove(content);
+            content?.Dispose();
+            content = get.instance;
+            Panel2.Controls.Add(content);
+        });
+        */
+        //disposables.Add(d);
+        
+    }
+
+    private void DisposeSubscribes()
+    {
+        var span = CollectionsMarshal.AsSpan(disposables);
+        foreach (var disposable in span)
+        {
+            disposable?.Dispose();
+        }
+        disposables.Clear();
     }
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
-            //現在使用しているインデックスに追加
+            //現在使用しているインデックスを解放
             GlobalScreenIndex.RemoveScreen(screenIndex);
+            DisposeSubscribes();
         }
 
         base.Dispose(disposing);
@@ -59,7 +114,7 @@ internal class TextScreen : SplitContainer
         };
 
         // 選択肢（フォントサイズの例）
-        float[] fontSizes = { 8f, 9f, 10f, 11f, 12f, 14f, 16f, 18f, 20f, 24f, 28f, 32f, 36f, 48f };
+        int[] fontSizes = { 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48 };
         foreach (var size in fontSizes)
         {
             cmbFontSize.Items.Add(size);
@@ -76,11 +131,61 @@ internal class TextScreen : SplitContainer
     private void ComboBoxItemChanged(object? sender, EventArgs e)
     {
         ComboBox cmb = sender as ComboBox;
-        if (cmb?.SelectedItem is float size)
+        if (cmb?.SelectedItem is int size)
         {
             var pub = GlobalMessagePipe.GetPublisher<int, ChangeScreenFont>();
             pub.Publish(screenIndex, new ChangeScreenFont(size));
         }
     }
 
+    private void ResizeScreen(object? sender, EventArgs e)
+    {
+        if (resized)
+            return;
+
+        if (pastWidth != Width)
+        {
+            resizeTimer.Start();
+            resized = true;
+            var pub = GlobalMessagePipe.GetPublisher<int, ScreenWidth>();
+            pub.Publish(screenIndex, new ScreenWidth(Width));
+            pastWidth = Width;
+        }
+    }
+
+}
+
+
+public class ScreenSetting
+{
+    public ScreenSetting(System.Drawing.Font font, int screenIndex) 
+    {
+        this.font = font;
+        fontHeight = font.Height;
+        this.screenIndex = screenIndex;
+        pieceTable = new PieceTable(screenIndex);
+    }
+
+    private PieceTable pieceTable;
+
+    public System.Drawing.Font font { get; private set; }
+
+    public int fontHeight { get; private set; }
+
+    public readonly int screenIndex;
+
+    public void FontSizeChange(int fontSize)
+    {
+        this.font = GlobalFontSetting.GetFont(fontSize);
+        fontHeight = font.Height;
+
+        var pub = GlobalMessagePipe.GetPublisher<int, ChangeScreenFont>();
+        pub.Publish(screenIndex, new ChangeScreenFont(fontHeight));
+
+    }
+
+    public PieceTable GetPieceTable()
+    {
+        return pieceTable;
+    }
 }

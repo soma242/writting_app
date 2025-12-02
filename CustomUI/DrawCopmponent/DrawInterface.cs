@@ -19,9 +19,13 @@ public interface IDrawPanel
     //public int panelHeight { get; }
 
     //メソッド
-    public void IDrawPanel(Graphics g);
+    public void IDrawPanel(PaintEventArgs g);
 
     public int IResizeHeight();
+
+    public void IResizeWidth(int width);
+
+    public void IButtonClick(MouseEventArgs e);
 
     //fontのSubを行うのでInterface標準としてDisposeも用意してTreePaintのSubから呼び出す。
     //Dispose自体は必要ないので隠す

@@ -41,6 +41,7 @@
             button2 = new Button();
             menuStrip1 = new MenuStrip();
             toolStripMenuItem1 = new ToolStripMenuItem();
+            process1 = new System.Diagnostics.Process();
             ((System.ComponentModel.ISupportInitialize)splitContainer1).BeginInit();
             splitContainer1.Panel1.SuspendLayout();
             splitContainer1.Panel2.SuspendLayout();
@@ -218,6 +219,19 @@
             toolStripMenuItem1.Text = "toolStripMenuItem1";
             toolStripMenuItem1.Click += toolStripMenuItem1_Click;
             // 
+            // process1
+            // 
+            process1.StartInfo.CreateNewProcessGroup = false;
+            process1.StartInfo.Domain = "";
+            process1.StartInfo.LoadUserProfile = false;
+            process1.StartInfo.Password = null;
+            process1.StartInfo.StandardErrorEncoding = null;
+            process1.StartInfo.StandardInputEncoding = null;
+            process1.StartInfo.StandardOutputEncoding = null;
+            process1.StartInfo.UseCredentialsForNetworkingOnly = false;
+            process1.StartInfo.UserName = "";
+            process1.SynchronizingObject = this;
+            // 
             // Form1
             // 
             AutoScaleDimensions = new SizeF(7F, 15F);
@@ -269,6 +283,7 @@
         private Button expand_button;
         private ToolStripMenuItem toolStripMenuItem1;
         private SplitContainer splitContainer_mainMenu;
+        private System.Diagnostics.Process process1;
     }
 }
 

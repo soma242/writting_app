@@ -12,7 +12,6 @@ public class TreePaintPanel : Panel, IAlignable
     //OnPaintや、Ialignableからの呼び出しをreturnする
     public bool drawing {  get; private set; }
 
-    private int indexKey;
 
     private int indent = 0;
     private int fontHeight;
@@ -38,7 +37,7 @@ public class TreePaintPanel : Panel, IAlignable
 
 
 
-    public TreePaintPanel(int indexKey, DrawKind kind, AlignmentData alignData, bool drawing)
+    public TreePaintPanel(DrawKind kind, AlignmentData alignData, bool drawing)
     {
         //autoScrollはこれを内部に持つflowLayoutで行う。
         //this.AutoScroll = true;
@@ -48,7 +47,6 @@ public class TreePaintPanel : Panel, IAlignable
         //
         this.SetStyle(ControlStyles.UserMouse, true);
 
-        this.indexKey = indexKey;
         this.drawing = drawing;
 
         //painterで使うのでここでは使わない
@@ -58,13 +56,14 @@ public class TreePaintPanel : Panel, IAlignable
         switch (kind)
         {
             case DrawKind.mainText:
-                painter = new DrawMainTextTree(indexKey, alignData);
+                painter = new DrawMainTextTree(alignData);
+
                 var sub = GlobalMessagePipe.GetSubscriber<int, ExpandMainTexts>();
-                disposableExpand = sub.Subscribe(indexKey, get =>
+                disposableExpand = sub.Subscribe(alignData.screenIndex, get =>
                 {
                     ChangeDrawing();
                     var pub = GlobalMessagePipe.GetPublisher<int, AlignCall>();
-                    pub.Publish(indexKey, new AlignCall());
+                    pub.Publish(alignData.screenIndex, new AlignCall());
                     //this.Refresh();
                 });
                 break;
@@ -112,6 +111,7 @@ public class TreePaintPanel : Panel, IAlignable
     public void IResizeWidth(int width)
     {
         this.Width = width;
+        painter.IResizeWidth(width - 5);
     }
 
 
@@ -127,6 +127,8 @@ public class TreePaintPanel : Panel, IAlignable
         //pub.Publish("dispose");
     }
 
+
+
     protected override void OnPaint(PaintEventArgs e)
     {
 
@@ -138,11 +140,11 @@ public class TreePaintPanel : Panel, IAlignable
         }
 
         //背景描画
-        base.OnPaint(e);
+        //base.OnPaint(e);
         //Rectangle view = e.ClipRectangle;
 
         //実描画
-        painter.IDrawPanel(e.Graphics);
+        painter.IDrawPanel(e);
 
         /*
         //描画テスト
@@ -188,9 +190,9 @@ public class TreePaintPanel : Panel, IAlignable
         */
     }
 
-    private void PanelClick(Point panelPos)
+    private void PanelClick(MouseEventArgs e)
     {
-
+        painter.IButtonClick(e);
 
     }
 
@@ -213,7 +215,7 @@ public class TreePaintPanel : Panel, IAlignable
             this.Capture = false;
             if (CheckMouseClick(e.Location))
             {
-                PanelClick(e.Location);
+                PanelClick(e);
             }
         }
     }

@@ -11,7 +11,6 @@ public class UserPaintButton: Control, IAlignable
 
     public bool drawing => true;
 
-    private int indexKey;
 
     private bool mouseDown;
 
@@ -21,12 +20,11 @@ public class UserPaintButton: Control, IAlignable
     private IButtonInstance instance;
 
 
-    public UserPaintButton(int indexKey, ControlButtonKind kind, AlignmentData alignData) 
+    public UserPaintButton(ControlButtonKind kind, AlignmentData alignData) 
     {
         this.SetStyle(ControlStyles.UserPaint, true);
         this.SetStyle(ControlStyles.UserMouse, true);
 
-        this.indexKey = indexKey;
         //this.font = font;
 
         mouseDown = false;
@@ -37,7 +35,7 @@ public class UserPaintButton: Control, IAlignable
         switch (kind)
         {
             case ControlButtonKind.maintext:
-                instance = new MainTextsControlButton(indexKey, alignData);
+                instance = new MainTextsControlButton(alignData.screenIndex, alignData);
                 break;
 
             default:
@@ -69,6 +67,7 @@ public class UserPaintButton: Control, IAlignable
     protected override void OnPaint(PaintEventArgs e)
     { 
         //string text = "test";
+        base.OnPaint(e);
 
         instance.IDrawButton(e.Graphics);
 

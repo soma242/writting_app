@@ -1,6 +1,6 @@
 ﻿namespace writting_app;
 
-partial class InputString
+partial class InputFileString
 {
     /// <summary> 
     /// 必要なデザイナー変数です。
@@ -39,16 +39,14 @@ partial class InputString
         textBox1.Name = "textBox1";
         textBox1.Size = new Size(300, 39);
         textBox1.TabIndex = 0;
-        textBox1.Enter += textBox1_Enter;
         // 
-        // InputString
+        // InputFileString
         // 
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
         Controls.Add(textBox1);
-        Name = "InputString";
+        Name = "InputFileString";
         Size = new Size(300, 80);
-        Load += InputString_Load;
         ResumeLayout(false);
         PerformLayout();
     }
