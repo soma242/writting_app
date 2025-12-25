@@ -39,6 +39,11 @@ public static class LogChecker
         textBox.Text += ch + " ";
     }
 
+    public static void Clear()
+    {
+        textBox.Text = "";
+    }
+
     /*
      LogChecker.WriteLog("");
     */

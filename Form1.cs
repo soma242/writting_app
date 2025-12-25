@@ -14,6 +14,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using writting_app.CustomUI;
+using writting_app.DirectWrite;
 using writting_app.MessageInstance;
 using static System.Net.Mime.MediaTypeNames;
 
@@ -119,6 +120,9 @@ public partial class Form1 : Form
 
         */
 
+        int size = Unsafe.SizeOf<SizeWrapperTextLayout>();
+        LogChecker.WriteLog("WrapperTextLayout size: " + size.ToString() + " byte");
+
     }
 
     ~Form1()
@@ -152,6 +156,9 @@ public partial class Form1 : Form
         builder.AddMessageBroker<int, ExpandMainTexts>();
         builder.AddMessageBroker<int, AlignCall>();
 
+        builder.AddMessageBroker<int, TextLayoutHeightChange>();
+        builder.AddMessageBroker<int, ReturnScreen>();
+
         var provider = builder.BuildServiceProvider();
         GlobalMessagePipe.SetProvider(provider);
 
@@ -168,6 +175,7 @@ public partial class Form1 : Form
         disposableSetWork = GlobalMessagePipe.GetSubscriber<WorkChangedMessage>().Subscribe(get =>
         {
             LogChecker.WriteLog("sub　workChange");
+
 
             mainScreen = new TextScreen();
             subScreen = new TextScreen();
@@ -188,12 +196,22 @@ public partial class Form1 : Form
             flow.Dock = DockStyle.Fill;
             flow.AutoScroll = true;
             mainScreen.Panel2.Controls.Add(flow);
+            
+
+            /*
+            var direct = new TestDirectWrite();
+            direct.Dock = DockStyle.Fill;
+            //このタイミングでHndleが生成されている
+            mainScreen.Panel2.Controls.Add(direct);
+            */
+
 
             var test = new PieceTableTextBox(subScreen.screenSetting);
             test.Dock = DockStyle.Fill;
             subScreen.Panel2.Controls.Add(test);
 
-            
+
+
             //最初の一回のみscreenの初期化、終了したら解放する。
             disposableSetWork?.Dispose();
         });

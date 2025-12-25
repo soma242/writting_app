@@ -1,5 +1,6 @@
 ﻿using PublishStructure;
 using System;
+using System.Windows.Forms;
 using writting_app.MessageInstance;
 
 namespace writting_app.CustomUI;
@@ -69,6 +70,13 @@ public class AlignmentPanel: Panel
         {
             ResizeAlignment();
         });
+
+        this.Scroll += (_, _) =>
+        {
+            Invalidate();
+        };
+        
+
 
 
         this.SuspendLayout();
@@ -202,6 +210,8 @@ public class AlignmentPanel: Panel
     {
 
     }
+
+
 
 }
 

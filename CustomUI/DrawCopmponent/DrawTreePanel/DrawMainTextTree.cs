@@ -43,14 +43,16 @@ public class DrawMainTextTree: IDrawPanel
 
         //描画範囲の左上のY/ボタン一つの高さ
         //
-        int start =　limit.Y /  buttonSize.Height;
+        int start =　Math.Min(GlobalMainTextsCashes.mainTexts.Count -1, limit.Y /  buttonSize.Height);
         //描写される個数
         //intの割り算は切り捨てなのでインデックスに収まる範囲で一つ大きく
         //  fontSizeによっては画面下に引っかかる要素がかけることが多かったので+2に変更。
         int length =Math.Min(limit.Height / buttonSize.Height + 2, GlobalMainTextsCashes.mainTexts.Count -start );
 
-       // pub.Publish(" start" + start + " length" + length + " Y" + limit.Y + " Height" + limit.Height);
+        // pub.Publish(" start" + start + " length" + length + " Y" + limit.Y + " Height" + limit.Height);
 
+
+        LogChecker.WriteLog("start :" + start + ", length: " + length);
         //描画要求分だけ切り取る
         var span = GlobalMainTextsCashes.mainTextsSpan.Slice(start, length);
 

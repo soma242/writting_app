@@ -34,3 +34,6 @@ public struct ScreenWidth
     }
     public int width;
 }
+
+public struct TextLayoutHeightChange { }
+public struct ReturnScreen { }

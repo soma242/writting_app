@@ -119,7 +119,7 @@ public partial class SizeChangeableList<T>
                     Grow(checked(_size + length));
                 }
 
-                var slice = new Span<T>(_items).Slice(Count, length);
+                var slice = new Span<T>(_items, Count, length);
                 //AggressiveInlining, Memmove
                 span.CopyTo(slice);
                 _size += length;

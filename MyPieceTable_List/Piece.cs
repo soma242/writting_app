@@ -1,6 +1,7 @@
 ﻿
 using System;
 using System.Collections.Generic;
+using System.IO.Pipelines;
 using System.Text;
 
 namespace writting_app.MyPieceTable;
@@ -39,9 +40,49 @@ public struct Piece
         this.indention = false;
     }
 
+    public Piece(int start, int length, bool indention)
+    {
+        this.start = start;
+        this.length = length;
+        edit = true;
+        this.indention = indention;
+    }
+    public Piece(int start, int length, bool indention, bool edit)
+    {
+        this.start = start;
+        this.length = length;
+        this.edit = edit;
+        this.indention = indention;
+    }
+
+    public Piece(bool indention)
+    {
+        this.start = 0;
+        this.length = 0;
+        this.edit = true;
+        this.indention = indention;
+    }
+
+    //改行を実テキストに含めるとTextLayoutが改行を含んでしまうので、書き出しタイミングで行を追加するようにして基本無視する。
+    public Piece AddIndention()
+    {
+        //this.length++;
+        this.indention = true;
+
+        return this;
+
+    }
+
+    public Piece UpdateLength(int expandSize)
+    {
+        this.length += expandSize;
+        return this;
+    }
+
 }
 
 //アライメント(丸め)込みで12byte
+/*
 public struct LineData
 {
     // よく考えたらこれindexのキャッシュになっている。操作する場所はあらかじめ手に入って頻繁に変わるわけじゃないんだから変更が入ったタイミングで
@@ -54,55 +95,23 @@ public struct LineData
 
 
     //前の行から折り返ししている場合、この行はstartPieceの何番目から開始するのか
-    public int foreStart;
 
 
     //折り返しの状態
-    public LineFlap flap;
 
     //test
     //行内の文字数
     //public int count;
 
     //新規作成
-    public LineData(int pieceCount, int foreStart, LineFlap flap)
+    public LineData(int pieceCount)
     {
         this.pieceCount = pieceCount;
-        this.foreStart = foreStart;
-        this.flap = flap;
     }
 
-    //flap関連だけ変更したい
-    public LineData(LineData line, int foreStart, LineFlap flap) 
-    {
-        this.pieceCount = line.pieceCount;
-        this.foreStart = foreStart;
-        this.flap = flap;
-    }
-
-    /*
-    public LineData(LineData line, int pieceCount, LineFlap flap)
-    {
-
-    }
-    */
 
 
 
-    //
-
-
-    ////　ラインの形成
-    //fore
-    // => startPieceからPieceCount個のPieccをPieceTableからSpanで切り取る。foreachで各pieceの
 
 }
-
-public enum LineFlap 
-{
-    notFlap = 0,
-    foreFlap = 1,
-    afterFlap = 2,
-    bothFlap = 3,
-    nonePiece = 4
-}
+*/

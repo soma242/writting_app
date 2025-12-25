@@ -48,6 +48,8 @@ public class MainTextsControlButton : IButtonInstance
         
         //g.DrawLine(Pens.Gray, 0, 0, 400, 0);
 
+        LogChecker.WriteLog("ok");
+
         g.DrawRectangle(Pens.Black, new Rectangle(new Point(0,0), buttonSize));
         
         //button

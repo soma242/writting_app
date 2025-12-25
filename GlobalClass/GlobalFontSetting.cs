@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using Vortice.DirectWrite;
 
 namespace writting_app;
 
@@ -8,13 +9,15 @@ public class GlobalFontSetting
 {
     private static FontHolder instance = new FontHolder();
 
-    public static Font GetFont(int fontSize) => instance.GetFont(fontSize);
-    public static Font GetGeneralFont() => instance.GetGeneralFont();
+    public static FontSetting GetFont(int fontSize) => instance.GetFont(fontSize);
+    public static FontSetting GetGeneralFont() => instance.GetGeneralFont();
+
+    public static string fontName => instance.fontName;
 
     public static int indentSize = 20;
 
 
-    public static Font testFont = instance.GetGeneralFont();
+    public static Font testFont = instance.GetGeneralFont().font;
 
     
 }
@@ -22,7 +25,7 @@ public class GlobalFontSetting
 public class FontHolder
 {
     public string fontName;
-    public Dictionary<int, System.Drawing.Font> fonts = new Dictionary<int, Font>();
+    public Dictionary<int, FontSetting> fonts = new Dictionary<int, FontSetting>();
 
     public int generalSize;
 
@@ -38,13 +41,13 @@ public class FontHolder
 
     }
     */
-    public Font GetGeneralFont()
+    public FontSetting GetGeneralFont()
     {
         return fonts[generalSize];
     }
 
 
-    public Font GetFont(int fontSize)
+    public FontSetting GetFont(int fontSize)
     {
         if (fonts.ContainsKey(fontSize))
         {
@@ -61,7 +64,33 @@ public class FontHolder
     private void FontAdd(int fontSize)
     {
 
-        Font font = new Font(fontName, fontSize);
-        fonts.Add(fontSize, font);
+        FontSetting fontSetting = new FontSetting(fontSize, fontName);
+        fonts.Add(fontSize, fontSetting);
     }
+
+    
+    //font種類の変更は頻繁でもなく数も増えるわけでないのでClear => messagePipeで実装する
+}
+
+
+public class FontSetting
+{
+    public int fontSize;
+    public Font font;
+    public IDWriteTextFormat textFormat;
+
+    public FontSetting(int fontSize, string fontText)
+    {
+        this.fontSize = fontSize;
+        this.font = new Font(fontText, fontSize);
+        textFormat = DWrite.DWriteCreateFactory<IDWriteFactory>(Vortice.DirectWrite.FactoryType.Shared)
+            .CreateTextFormat(fontText, null, FontWeight.Normal, Vortice.DirectWrite.FontStyle.Normal, FontStretch.Normal, font.Size);
+
+    }
+
+    ~FontSetting() {
+        textFormat?.Dispose();
+        font?.Dispose();
+    }
+
 }

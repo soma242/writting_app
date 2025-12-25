@@ -1,15 +1,25 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Numerics;
+using System.Reflection.Metadata;
 using System.Text;
+using Vortice.Direct2D1;
+using Vortice.DirectWrite;
+using writting_app.DirectWrite;
+using writting_app.GlobalClass;
 using writting_app.MyPieceTable;
 
 namespace writting_app.CustomUI.PeaceTableTextBox;
 
-public class PieceTableDrawer
+public partial class PieceTableDrawer
 {
-    private PieceTable table;
+    ScreenSetting screenSetting;
 
-    private ScreenSetting screenSetting;
+    private PieceTable table;
+    private TextLayoutArray layoutArray;
+
+    private IDWriteTextLayout conversionLayout;
+
 
     //現在のキャッシュ
     ////操作位置に関係する値
@@ -19,19 +29,42 @@ public class PieceTableDrawer
 
     private int currentPiece;
     //pieceがさしているcharの何番目か
-    private int currentPiecePos;
+    //private int currentPiecePos;
 
+    public int lineCount => table.lineCount;
+
+
+
+
+    /// <summary>
+    /// DirectWrite
+    /// </summary>
+    //ControlのHandleに紐づけているので
+    //textBoxで保持してResizeに対応させる
+    private ID2D1HwndRenderTarget? _renderTarget => renderData.renderTarget;
+    //RenderTargetから生成しているので寿命を合わせる
+    private ID2D1SolidColorBrush? _brush => renderData.brush;
+
+    private float widthF;
+    private const float maxHeightF = 2048f;
+    private const int maxHeight = 2048;
+    private DirectRender renderData;
+
+    /// <summary>
+    /// 
+    /// </summary>
+    /// 
 
 
     private CancellationTokenSource? currentCts;
 
-    public void AddChar(Span<char> span) => table.AddChar(span, currentPiece, currentLine);
-
-
     public PieceTableDrawer(ScreenSetting screenSetting)
     {
         this.screenSetting = screenSetting;
+
+
         table = screenSetting.GetPieceTable();
+        layoutArray = new TextLayoutArray(64, screenSetting);
 
 
         //引数いらない部分
@@ -39,50 +72,103 @@ public class PieceTableDrawer
         currentPiece = 0;
 
         //test
+        //tableのほうでやっている
         //table.pieceList.Add(new Piece());
-        table.lineData.Add(new LineData(0, 0, LineFlap.notFlap));
-        
+
     }
+
+    
+
+
+    public void BuildTextLayouts(Size size)
+    {
+        //最後の行の最後の文字の後ろを対象に取る
+        layoutArray.TextLayoutsBuild(table, size);
+        currentLine = table.lineCount - 1;
+
+        //一つもなければ-1から
+        currentPiece = table.pieceList.Count - 1;
+        firstPiece = currentPiece - table.lineData[currentLine] + 1;
+    }
+
+    public void ChangeFont(float widthF)
+    {
+        layoutArray.ChangeFontRebuild(widthF);
+    }
+
+
 
     public void Dispose()
     {
         currentCts?.Dispose();
     }
 
-    public void Paint(PaintEventArgs e) 
+
+    public Vector2 GetInnerPoint()
     {
 
-        //起点となる行のpiece数を確認する。
-        //引数は後で変える
-        int pieceIndex = GetLineFirstPieceIndex(0);
 
-        //読むだけかつ呼ばれるタイミングがわからないので一旦lockなし
-        //test
-        for (int i = 0; i < table.lineData.Count; i++)
+        //操作位置に対応するTextLayoutのindexを取得。
+        //描画範囲までの要素数がわかっている。
+
+        //これだと、操作位置の行が描画範囲外になったときにindex外に出てしまう
+        int textLayoutIndex = currentLine - layoutArray.GetUpperLineIndex();
+
+        //int pieceの数
+
+        int count;
+        if (firstPiece == currentPiece)
         {
-            Span<char> span = table.LineCharCreate(i, pieceIndex);
-            //test
-            /*
-            var charsTest = "TestChar".ToCharArray();
-            var test = new Span<char>(charsTest);
-            */
-
-            TextRenderer.DrawText(e.Graphics, span, GlobalFontSetting.testFont, new Point(0, 0), Color.Black);
-
-            //LogChecker.WriteLog(span.ToString());
-            LogChecker.WriteLog("ok");
-            LogChecker.WriteLog(" \n" +span.Length);
-            LogChecker.WriteLog("\n" +span.ToString());
+            count = table.pieceList[firstPiece].length;
         }
+        else
+        {
+            var pieces = table.pieceList.AsSliceSpan(firstPiece, currentPiece - firstPiece);
+            count = 0;
+            foreach (var piece in pieces)
+            {
+                count += piece.length;
+            }
+        }
+
+
+        return layoutArray.GetRectPoint(textLayoutIndex, (uint)count);
+
     }
 
-    //Spanで渡しているので、invalidiateのサイズが呼び出しに必要な分だけ。基本はPaintで上書きされるので問題ないはず
-    public void PaintConversion(PaintEventArgs e, Span<char> span)
+
+
+
+    //IME変換中のテキストを格納するTextLayout
+    public void ChangeConversionLayout(Span<char> content, float maxWidth)
     {
-        TextRenderer.DrawText(e.Graphics, span, GlobalFontSetting.testFont, new Point(0, 0), Color.Black);
 
+
+        conversionLayout?.Dispose();
+        unsafe
+        {
+            fixed (char* p = content)
+            {
+                conversionLayout = GlobalDirectWriteFactory.dwFactory_AllowSpan.CreateTextLayout(
+                    p,
+                    (uint)content.Length,
+                    screenSetting.fontSetting.textFormat,
+                    maxWidth,
+                    maxHeight
+                );
+            }
+        }
+        conversionLayout.SetUnderline(true, new TextRange(0, (uint)content.Length));
     }
 
+    public void ResetConversionLayout()
+    {
+        conversionLayout?.Dispose();
+        conversionLayout = null;
+    }
+
+    //操作位置の変更時のキャッシュ更新
+    /*
     public int GetLineFirstPieceIndex(int line)
     {
 
@@ -97,7 +183,7 @@ public class PieceTableDrawer
             var span = table.lineData.AsSliceSpanFromFirst(line);
             foreach (var item in span)
             {
-                pieceIndex += item.pieceCount;
+                pieceIndex += item;
             }
         }
         else
@@ -108,7 +194,7 @@ public class PieceTableDrawer
                 var foreSpan = table.lineData.MustLockAsSliceSpan(line, count - 1);
                 foreach (var item in foreSpan)
                 {
-                    pieceIndex -= item.pieceCount;
+                    pieceIndex -= item;
                 }
             }
             else if (count > 0)
@@ -116,7 +202,7 @@ public class PieceTableDrawer
                 var afterSpan = table.lineData.MustLockAsSliceSpan(currentLine, count - 1);
                 foreach (var item in afterSpan)
                 {
-                    pieceIndex += item.pieceCount;
+                    pieceIndex += item;
                 }
             }
         }
@@ -124,5 +210,24 @@ public class PieceTableDrawer
 
         return pieceIndex;
     }
+    */
 
+    public float GetCurrentLayoutOrigin()
+    {
+        int textLayoutIndex = currentLine - layoutArray.GetUpperLineIndex();
+        return layoutArray.GetLayoutOrigin(textLayoutIndex);
+        //return layoutArray.cumulativeSumArray[textLayoutIndex];
+    }
+
+    public void SetRenderData(DirectRender renderData)
+    {
+        this.renderData = renderData;
+    }
+
+    public void SetWidthF(float widthF)
+    {
+        this.widthF = widthF;
+    }
+
+    public float virtualSumHeight => layoutArray.GetVirtualCount();
 }

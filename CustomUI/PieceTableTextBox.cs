@@ -2,18 +2,25 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
+using Vortice.Direct2D1;
+using Vortice.DXGI;
+using Vortice.Mathematics;
 using writting_app.CustomUI.PeaceTableTextBox;
+using writting_app.GlobalClass;
 using writting_app.MessageInstance;
 using writting_app.MyPieceTable;
 
 
 namespace writting_app.CustomUI;
 
-public class PieceTableTextBox : Control
+public partial class PieceTableTextBox : Control
 {
+    //IME入力実装用
     private const int WM_IME_COMPOSITION = 0x010F;
     const int WM_KEYDOWN = 0x0100;
     const int WM_CHAR = 0x0102;
@@ -24,6 +31,8 @@ public class PieceTableTextBox : Control
 
     [DllImport("Imm32.dll")]
     private static extern IntPtr ImmGetContext(IntPtr hWnd);
+    [DllImport("Imm32.dll")]
+    private static extern IntPtr ImmReleaseContext(IntPtr hWnd, IntPtr hIMC);
 
 
 
@@ -31,11 +40,73 @@ public class PieceTableTextBox : Control
     private static extern int ImmGetCompositionString(
         IntPtr hIMC, int dwIndex, byte[] lpBuf, int dwBufLen);
 
+    //IMEに対して通知を送って確定を促す
+    [DllImport("imm32.dll")]
+    static extern bool ImmNotifyIME(
+    IntPtr hIMC,
+    int dwAction,
+    int dwIndex,
+    int dwValue
+);
+    const int NI_COMPOSITIONSTR = 0x0015;
+    const int CPS_COMPLETE = 0x0001;
+
+    const int WM_IME_STARTCOMPOSITION = 0x010D; // 269
+    const int WM_IME_ENDCOMPOSITION = 0x010E;
+
     private IntPtr originalContext = IntPtr.Zero;
 
 
     private const int GCS_COMPSTR = 0x0008;    // 未確定文字列
     private const int GCS_RESULTSTR = 0x0800;  // 確定文字列
+
+    //WM_CHARのキャンセル用
+    private int compositionLength;
+
+    /////////
+    //Vortice2D1
+
+    //ControlのHandleに紐づけているので
+    //textBoxで保持してResizeに対応させる
+    private ID2D1HwndRenderTarget _renderTarget;
+    //RenderTargetから生成しているので寿命を合わせる
+    private ID2D1SolidColorBrush _brush;
+
+    private DirectRender renderData;
+
+    /////////
+    //Scroll
+    const int WM_MOUSEWHEEL = 0x020A;
+
+
+    //test
+    private const float wheelValue = 5.0f;
+
+
+    private float lineHeight;
+
+    //現在のスクロール位置
+    private float scrollY;
+
+    //スクロールによる移動量
+    private float scrollSize;
+
+    //TextLayoutの描画開始位置
+    //scroll位置 - 仮想化要素
+    private float layoutsOrigin;
+
+    //スクロールの下部分のマージン
+    private const float marginSize = 400f;
+
+    //行(=改行で区切られた文章)の数(仮想化状態で計算して、出てきたindex番号をもとに描写するtextLayoutを構築する)
+    //indexに使用する際int, 行数のプロパティもint 必要な時にfloatにキャストする。
+    //private int lineCount => drawer.lineCount;
+
+
+
+
+
+    ////////
 
     private const int proportion = 9;
 
@@ -53,49 +124,83 @@ public class PieceTableTextBox : Control
     byte[] composition = null;
     private SizeChangeableList<char> conversions = new SizeChangeableList<char>(25);
 
-    private bool onComposition = true;
+    private bool onComposition = false;
+
+    private bool _isImeComposing = false;
+
+    /// <summary>
+    /// caret
+    /// </summary>
+
+    //floatx,y 
+    //TextLayout内部での位置(基準点からの位置)と、TextLayoutの位置(左上の基準点)をそれぞれ保持して、変更があるたびに実際の位置を算出。
+    //LayoutOrigin + LayoutInner = caretPos
+    //Layout内部の位置
+    private Vector2 caretPos_LayoutInner;
+    //Layoutの位置
+    private float caretPos_LayoutOrigin;
+    //実用位置
+    private Vector2 caretPos;
+
+    //caretと同じ場所から描画を開始するとめり込むので、Updateのタイミングで補正を入れる
+    private const float caretOffset = 5f;
+
+    // TextLayoutの表示位置を更にscrollに応じて描画するため、上記要素だけではscrollに対応できていない。
+    //private float
 
     //点滅する操作位置示すやつ
     private System.Windows.Forms.Timer caretTimer;
     private bool caretVisible = true;
-    private Rectangle caretRect;
+    private Rect caretRect;
 
+    private const float caretWidth = 2f;
 
 
     private ScreenSetting screenSetting;
 
     private IDisposable disposableChangeFont;
     private IDisposable disposableWidthChange;
+    //private IDisposable disposableLayoutChange;
 
 
     public PieceTableTextBox(ScreenSetting screenSetting)
     {
-        Width = 500; Height= 500;
+        //Width = 500; Height= 500;
 
         this.ImeMode = ImeMode.On;
 
-        SetStyle(ControlStyles.Selectable | ControlStyles.UserMouse | ControlStyles.UserPaint  , true);
+        SetStyle(ControlStyles.Selectable | ControlStyles.UserMouse | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
+        SetStyle(ControlStyles.OptimizedDoubleBuffer, true);
+        DoubleBuffered = false;
         TabStop = true;
 
         caretVisible = false;
 
         caretTimer = new System.Windows.Forms.Timer { Interval = 500 };
-        caretTimer.Tick += (s, e) => { caretVisible = !caretVisible; Invalidate(caretRect); };
+        caretTimer.Tick += (s, e) => { caretVisible = !caretVisible; Invalidate(); };
 
-        caretRect = new Rectangle(0, 0, 5, 10);
+        caretRect = new Rect(4, 4, caretWidth, 20);
 
         //test
         this.screenSetting = screenSetting;
+
+
+
+        renderData = new DirectRender();
+
         drawer = new PieceTableDrawer(screenSetting);
 
-        disposableChangeFont = GlobalMessagePipe.GetSubscriber<int, ChangeScreenFont>().Subscribe(screenSetting.screenIndex, get =>
-        {
-            CalculateLineCount();
-        });
-        disposableChangeFont = GlobalMessagePipe.GetSubscriber<int, ScreenWidth>().Subscribe(screenSetting.screenIndex, get =>
-        {
-            CalculateLineCount();
-        });
+        this.HandleCreated += (_, __) => {
+            CreateRenderTarget();
+            renderData.SetRenderTarget(_renderTarget, _brush);
+
+            drawer.SetRenderData(renderData);
+
+            drawer.BuildTextLayouts(this.Size);
+        };
+
+        SubscriberSubscribe();
+
     }
 
     protected override void Dispose(bool disposing)
@@ -103,89 +208,112 @@ public class PieceTableTextBox : Control
         if (disposing)
         {
             DisposeSubscribes();
+            _renderTarget?.Dispose();
+            _brush?.Dispose();
         }
         base.Dispose(disposing);
+    }
+
+    private void SubscriberSubscribe()
+    {
+        disposableChangeFont = GlobalMessagePipe.GetSubscriber<int, ChangeScreenFont>().Subscribe(screenSetting.screenIndex, get =>
+        {
+            //CalculateLineCount();
+            drawer.ChangeFont((float)this.Width);
+            caretRect = new Rect(caretRect.X, caretRect.Y, caretWidth, screenSetting.fontSetting.fontSize);
+            float layoutOrigin = drawer.GetCurrentLayoutOrigin();
+            UpdateLayoutOriginPosition(layoutOrigin);
+            UpdateLayoutInnerPosition(drawer.GetInnerPoint());
+
+            Invalidate();
+        });
+        disposableWidthChange = GlobalMessagePipe.GetSubscriber<int, ScreenWidth>().Subscribe(screenSetting.screenIndex, get =>
+        {
+            _renderTarget.Resize(new SizeI(ClientSize.Width, ClientSize.Height));
+
+            //TextLayouyの折り返し長さを再設定
+            drawer.SetWidthF(ClientSize.Width);
+            //CalculateLineCount();
+        });
+
+        /*
+        disposableLayoutChange = GlobalMessagePipe.GetSubscriber<int, TextLayoutHeightChange>().Subscribe(screenSetting.screenIndex, get =>
+        {
+            UpdateLayoutOriginPosition();
+        });
+        */
     }
 
     private void DisposeSubscribes()
     {
         disposableChangeFont?.Dispose();
         disposableWidthChange?.Dispose();
+        //disposableLayoutChange?.Dispose();
 
     }
 
-    protected override void WndProc(ref Message m)
-    {
-        const int WM_SETFOCUS = 0x0007;
-        const int WM_KILLFOCUS = 0x0008;
-
-        switch (m.Msg)
-        {
-            //選択されたとき
-            case WM_SETFOCUS:
-                caretTimer.Start();
-
-                originalContext = ImmGetContext(this.Handle);
-                ImmAssociateContext(this.Handle, originalContext);
-                break;
-            //選択が外れた時
-            case WM_KILLFOCUS:
-                caretVisible = false;
-                caretTimer.Stop();
-
-                ImmAssociateContext(this.Handle, IntPtr.Zero);
-                break;
-            //control系の入力を処理する
-            case WM_KEYDOWN:
-                //HandleKeyDownRaw((int)m.WParam);
-                break;
-            //IME入力を受け取る
-            case WM_IME_COMPOSITION:
-                HandleComposition();
-                break;
-            //半角入力を受け取るために WM_CHAR　で WM_KEYDOWN以外のcharを扱う。
-            //boolで処理
-            case WM_CHAR:
-                //Composition(IME)との重複入力を避ける
-                if (onComposition)
-                {
-                    break;
-                }
-                char c = (char)m.WParam;
-                if (char.IsControl(c))
-                {
-                    // Backspace などは無視する
-                    base.WndProc(ref m);
-                    break;
-                }
-                text += c;    // 半角英数字を追加
-                Invalidate();
-                break ;
-
-        }
-
-        base.WndProc(ref m);
-    }
+    
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        base.OnPaint(e);
+
+
+
+        //base.OnPaint(e);
+        _renderTarget.BeginDraw();
+        _renderTarget.Clear(new Color4(1f, 1f, 1f, 1f));
 
         if (conversions.Count > 0) 
         {
-            drawer.PaintConversion(e, conversions.AsUsedSpan());
+
+            //LogChecker.WriteLog("conversion Paint: " + conversions.Count);
+            drawer.PaintConversion(caretPos);
         }
 
-        drawer.Paint(e);
+        drawer.Paint(layoutsOrigin);
 
         
 
-
+        //分離すると、点滅した部位が次のPaintまで欠落してしまうので改善が思いつくまでここで描写
+        //TextLayoutの生成は外で行っているため、処理自体の重い部分を頻繁に呼び出すこと自体は避けられているはず
         if (caretVisible)
         {
-            e.Graphics.FillRectangle(Brushes.Black, caretRect);
+            _renderTarget.FillRectangle(in caretRect, _brush);
         }
+
+
+        var hr = _renderTarget.EndDraw();
+
     }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        // ここで上書きしないとかなりちらつく
+    }
+
+    //screenへの追加後に手動で呼ぶ
+    public void CreateRenderTarget()
+    {
+        //Controlの変数
+        if (!IsHandleCreated) return;
+        if (_renderTarget is not null) return;
+
+
+        var hwndProps = new HwndRenderTargetProperties
+        {
+            Hwnd = this.Handle,
+            PixelSize = new SizeI(this.ClientSize.Width, this.ClientSize.Height),
+            PresentOptions = PresentOptions.None
+        };
+        var rtProps = new RenderTargetProperties(new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied));
+        _renderTarget = GlobalDirectWriteFactory.d2dFactory.CreateHwndRenderTarget(rtProps, hwndProps);
+        //全て0fだと透明
+        _brush = _renderTarget.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 1f));
+
+
+    }
+
+
 
     private void HandleComposition()
     {
@@ -197,14 +325,23 @@ public class PieceTableTextBox : Control
         int compLen = ImmGetCompositionString(hIMC, GCS_COMPSTR, null, 0);
         if (compLen > 0)
         {
+            //LogChecker.WriteLog("compLen: " + compLen );
             composition = ArrayPool<byte>.Shared.Rent(compLen);
             _ = ImmGetCompositionString(hIMC, GCS_COMPSTR, composition, compLen);
-            preText = System.Text.Encoding.Unicode.GetString(composition, 0, compLen);
+            //preText = System.Text.Encoding.Unicode.GetString(composition, 0, compLen);
 
-            var span = new Span<byte>(composition);
+            //ArrayPoolで借りた配列なので、2の乗数のサイズで確保されている。 => 切り取らないと、以前の文字が表示される
+            var span = new Span<byte>(composition, 0, compLen);
             var charSpan = MemoryMarshal.Cast<byte, char>(span);
 
             conversions.OverWriteWithSpan(charSpan);
+
+            LogChecker.WriteLog("compSpan: " + charSpan.Length + " :");
+
+            //未確定文字の内容を更新
+            float maxWidth = Width - caretRect.X;
+            drawer.ChangeConversionLayout(conversions.AsUsedSpan(), maxWidth);
+
 
             ArrayPool<byte>.Shared.Return(composition);
 
@@ -214,20 +351,26 @@ public class PieceTableTextBox : Control
         int resLen = ImmGetCompositionString(hIMC, GCS_RESULTSTR, null, 0);
         if (resLen > 0)
         {
-            LogChecker.WriteLog("resLen: " + resLen + " :");
-            onComposition = true;
+            conversions.Clear();
+            
+            //LogChecker.WriteLog("resLen: " + resLen + " :");
 
             composition = ArrayPool<byte>.Shared.Rent(resLen);
             _ = ImmGetCompositionString(hIMC, GCS_RESULTSTR, composition, resLen);
 
 
-            var span = new Span<byte>(composition).Slice(0, resLen);
+            var span = new Span<byte>(composition, 0, resLen);
             var charSpan = MemoryMarshal.Cast<byte, char>(span);
+
+            compositionLength += charSpan.Length;
+
             //text = System.Text.Encoding.Unicode.GetString(composition, 0, resLen);
-            drawer.AddChar(charSpan);
-            LogChecker.WriteLog("addSpan: " + charSpan.Length + " :");
+            Vector2 point = drawer.AddChar(charSpan);
+            UpdateLayoutInnerPosition(point);
+            //LogChecker.WriteLog(charSpan.ToString());
 
             ArrayPool<byte>.Shared.Return(composition);
+            
 
         }
         Invalidate();
@@ -249,5 +392,119 @@ public class PieceTableTextBox : Control
         */
 
 
+    }
+
+    /*
+    private void CommitImeComposition(IntPtr hwnd)
+    {
+        IntPtr hIMC = ImmGetContext(hwnd);
+        if (hIMC == IntPtr.Zero)
+            return;
+
+        ImmNotifyIME(
+            hIMC,
+            NI_COMPOSITIONSTR,
+            CPS_COMPLETE,
+            0
+        );
+
+        ImmReleaseContext(hwnd, hIMC);
+    }
+    */
+
+    private void ControlKeyDown(char c)
+    {
+        //LogChecker.WriteLog("okEnter");
+        switch (c) 
+        {
+            //改行
+            //働いていない。
+            case '\n':
+                //if (_isImeComposing)
+                //    break;
+                drawer.LineBreak();
+                break;
+
+            //自環境ではこれが働いている
+            case '\r':
+                //if (_isImeComposing)
+                //    break;
+                LogChecker.Clear();
+                LogChecker.WriteLog("Enter ");
+
+                drawer.LineBreak();
+                float layoutOrigin = drawer.GetCurrentLayoutOrigin();
+                UpdateLayoutOriginPosition(layoutOrigin);
+                UpdateLayoutInnerPosition(new Vector2(0f,0f));
+                break;
+            //バックスペース
+            case '\b':
+                LogChecker.AddChara('b');
+                break;
+
+        }
+
+    }
+
+    /*
+    private void UpdateCaretPosition(Vector2 layoutOrigin, Vector2 layoutInner)
+    {
+        caretPos_LayoutOrigin = layoutOrigin;
+        caretPos_LayoutInner = layoutInner;
+        caretPos = caretPos_LayoutOrigin + caretPos_LayoutInner;
+        caretRect.X = caretPos.X;
+        caretRect.Y = caretPos.Y;
+    }
+    */
+
+    //caretが属するLayoutの基準位置
+    private void UpdateLayoutOriginPosition(float layoutOrigin)
+    {
+        caretPos_LayoutOrigin = layoutOrigin;
+        caretPos.Y = caretPos_LayoutOrigin + caretPos_LayoutInner.Y + layoutsOrigin;
+        caretRect.Y = caretPos.Y + caretOffset;
+    }
+
+    //caretのLayout内での位置
+    private void UpdateLayoutInnerPosition(Vector2 layoutInner)
+    {
+        caretPos_LayoutInner = layoutInner;
+        caretPos.Y = caretPos_LayoutOrigin + caretPos_LayoutInner.Y + layoutsOrigin;
+        caretPos.X = caretPos_LayoutInner.X +caretOffset;
+        caretRect.X = caretPos.X;
+        caretRect.Y = caretPos.Y + caretOffset;
+    }
+
+    //描画Layoutの基準位置
+    private void UpdataLayoutsPosition()
+    {
+        LogChecker.Clear();
+        //scrollY、virtualSumHeightは正の値であり、0-最大までのscrollYで描画位置を規定する場合、逆方向になってしまうので、大きい値となるscrollYで引いている
+        layoutsOrigin = drawer.virtualSumHeight - scrollY;
+        LogChecker.WriteLog(layoutsOrigin.ToString());
+        caretPos.Y = caretPos_LayoutOrigin + caretPos_LayoutInner.Y + layoutsOrigin;
+        caretRect.Y = caretPos.Y + caretOffset;
+
+
+        Invalidate();
+    }
+}
+
+
+public class DirectRender 
+{
+    public ID2D1HwndRenderTarget? renderTarget;
+    //RenderTargetから生成しているので寿命を合わせる
+    public ID2D1SolidColorBrush? brush;
+
+    public DirectRender()
+    {
+
+    }
+
+    public void SetRenderTarget(ID2D1HwndRenderTarget renderTarget, ID2D1SolidColorBrush brush)
+    {
+        this.renderTarget = renderTarget;
+        this.brush = brush;
     }
 }

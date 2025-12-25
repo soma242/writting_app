@@ -5,13 +5,20 @@ using System.Net.Mime;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
+using Vortice.DirectWrite;
+using Vortice.Mathematics;
 using writting_app.MessageInstance;
 using writting_app.MyPieceTable;
+using static System.Windows.Forms.VisualStyles.VisualStyleElement;
 
 namespace writting_app.CustomUI;
 
 internal class TextScreen : SplitContainer
 {
+    private const int WM_EXITSIZEMOVE = 0x0232;
+
+
+
     private readonly int splitDistance = 40;
 
     private FlowLayoutPanel flow;
@@ -22,8 +29,9 @@ internal class TextScreen : SplitContainer
 
     private Control? content;
 
+
     private System.Windows.Forms.Timer resizeTimer;
-    private bool resized;
+
 
 
     //Pub先でint生成するよりこっちで一回判定するほうが安いはず
@@ -33,7 +41,7 @@ internal class TextScreen : SplitContainer
 
     public TextScreen()
     {
-        this.Resize += ResizeScreen;
+        //this.Resize += ResizeScreen;
 
         pastWidth = Width;
 
@@ -51,8 +59,12 @@ internal class TextScreen : SplitContainer
 
         SubscribeScreenChange();
 
-        resizeTimer = new System.Windows.Forms.Timer { Interval = 500 };
-        resizeTimer.Tick += (s, e) => { resized = false; resizeTimer.Stop(); };
+        resizeTimer = new System.Windows.Forms.Timer { Interval = 200 };
+        resizeTimer.Tick += (s, e) => { ResizeScreen(); };
+
+        SetStyle(ControlStyles.Selectable, false);
+
+
 
 
     }
@@ -104,9 +116,16 @@ internal class TextScreen : SplitContainer
 
     }
 
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        resizeTimer.Stop();
+        resizeTimer.Start();
+    }
+
     private void InitializeComboBox()
     {
-        ComboBox cmbFontSize = new ComboBox
+        System.Windows.Forms.ComboBox cmbFontSize = new System.Windows.Forms.ComboBox
         {
             Location = new System.Drawing.Point(0, 0),
             Width = 60,
@@ -125,42 +144,54 @@ internal class TextScreen : SplitContainer
         // イベント登録
         cmbFontSize.SelectedIndexChanged += ComboBoxItemChanged;
 
+        cmbFontSize.DropDownClosed += (_, __) =>
+        {
+            BeginInvoke((Action)(() =>
+            {
+                var pub = GlobalMessagePipe.GetPublisher<int, ReturnScreen>();
+                pub.Publish(screenIndex, new ReturnScreen());
+            }));
+        };
+
+
         flow.Controls.Add(cmbFontSize);
     }
 
     private void ComboBoxItemChanged(object? sender, EventArgs e)
     {
-        ComboBox cmb = sender as ComboBox;
+        System.Windows.Forms.ComboBox cmb = sender as System.Windows.Forms.ComboBox;
         if (cmb?.SelectedItem is int size)
         {
+            screenSetting.FontSizeChange(size);
             var pub = GlobalMessagePipe.GetPublisher<int, ChangeScreenFont>();
             pub.Publish(screenIndex, new ChangeScreenFont(size));
         }
+
     }
 
-    private void ResizeScreen(object? sender, EventArgs e)
+    private void ResizeScreen()
     {
-        if (resized)
-            return;
+
 
         if (pastWidth != Width)
         {
-            resizeTimer.Start();
-            resized = true;
             var pub = GlobalMessagePipe.GetPublisher<int, ScreenWidth>();
             pub.Publish(screenIndex, new ScreenWidth(Width));
             pastWidth = Width;
         }
     }
 
+
+
+
 }
 
 
 public class ScreenSetting
 {
-    public ScreenSetting(System.Drawing.Font font, int screenIndex) 
+    public ScreenSetting(FontSetting fontSetting, int screenIndex) 
     {
-        this.font = font;
+        this.fontSetting = fontSetting;
         fontHeight = font.Height;
         this.screenIndex = screenIndex;
         pieceTable = new PieceTable(screenIndex);
@@ -168,15 +199,27 @@ public class ScreenSetting
 
     private PieceTable pieceTable;
 
-    public System.Drawing.Font font { get; private set; }
+    public System.Drawing.Font font => fontSetting.font;
+
+    public FontSetting fontSetting { get; private set; }
+    public IDWriteTextFormat format => fontSetting.textFormat;
 
     public int fontHeight { get; private set; }
 
     public readonly int screenIndex;
 
+    /// <summary>
+    /// pieceTableの配列データ
+    /// </summary>
+    public int lineCount => pieceTable.lineCount;
+
+
     public void FontSizeChange(int fontSize)
     {
-        this.font = GlobalFontSetting.GetFont(fontSize);
+        if (fontSize == fontSetting.fontSize)
+            return;
+
+        this.fontSetting = GlobalFontSetting.GetFont(fontSize);
         fontHeight = font.Height;
 
         var pub = GlobalMessagePipe.GetPublisher<int, ChangeScreenFont>();
