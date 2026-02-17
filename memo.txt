@@ -364,20 +364,181 @@ class => 1.341 ms
 
  //下から上にずらす場合()
  ずらす要素数をあらかじめ計算できるので繰り返す必要はない。
+
+
+
  
 
- 12/07
- textScreenIndexとalignmentMessageを整理した。
- pieceTableのTextBoxをテストする
+ /////////////////////////////MoveUp
 
- 12/9
- PieceTableの分岐構築とIbufferWriterの作成。
- 分岐構築の続きから
-
- 12/14
- DirectWriteについて整えた
- TextLayoutArrayの実装続き
+ arrayCopyによる要素ずらしはは最低限に抑えたい。MoveDownの場合は既に生成してあるデータから確認すれば良かったが、MoveUpでは
 
 
- 12/15
- charとIMEのかぶり、addCharaにおけるcaretの移動処理
+
+ //Marginを用意したところで都度生成するのは変わらない
+ //無駄に処理が煩雑になって移動要素が増えるだけ
+  => realStartとmarginの削除
+ 
+
+ 
+
+
+
+
+ //////////////////////////////　範囲選択
+    bool rangeSelecting
+
+    左クリックの時点で操作位置を移動
+    bool mouseDownと Mouse移動の関数で処理
+
+    Mouseの現在位置から対応するtextLayoutを特定し(操作位置は変更しない)、操作位置との比較で選択範囲を算出し、rangeSelectingをtrueに
+    rangeSelectingがtrueになるタイミングで選択の開始位置をキャッシュ(currentLine, charIndex)　、以降この値との比較
+
+    OnMouseUpあるいはshift+矢印の移動によって操作位置を変更
+
+    選択範囲の塗りつぶしを行うので最後にinvalidiate()
+
+
+
+    Paintでは塗りつぶしの確認の上でLayoutArrayの範囲と比較を行ったうえで必要部分にfillRectAngle
+    Layoutの描画より先に行わないと塗りつぶしてしまう
+
+
+
+    lineIndexが異なる
+    pre => charPointの次からtextLengthの位置までを塗ればよい
+    after => charPointまで塗ればいい
+
+    (after.lineIndex - pre.lineIndex) -1 => 全て塗ればよい行
+
+    LayoutArrayに全て塗ればよい行の範囲を渡して補正をかける。
+    //endを変更後にスクロールする可能性があるため、補正をかける方向を限定しないほうがいい
+
+    start
+    start+length
+    を最初に確定、その値を補正
+
+
+
+////////////////////////////////// MaintTextScreen のtextの変更
+    
+    Controlを移動するとHandleの破壊と再生成が生じてしまう。　これは表示しなくなった側でも同じはず。
+        =>  drawerだけを入れ替えてしまう。
+
+    drawer変更時の必要処理。
+
+
+
+    drawerのHolderが持つべき情報
+        scroll位置。 caret位置。
+
+
+
+
+//////////////////////////////////操作時の選択位置への移動
+    
+    対応操作
+    IME入力途中
+
+    char入力(半角)
+
+    改行
+
+    paste
+
+
+    操作処理が終わってからlayoutの再生成を行う(意味のない重複処理を減らす。)
+        =>rangeselect範囲の文字削除など
+
+
+    caretControlを確認 (caretが画面内に収まっているかの確認 変えたほうがいいかも)
+        操作位置を取得
+
+    描画範囲を操作位置を基準に変更
+    　論理行を前提に行った場合に、長大な行の場合、操作位置が画面内に収まらない可能性がある。
+    　行内部での位置を取得して補正をかける。
+
+    scroll位置を基準行の開始位置に設定。textLayoutの再生成。
+    行内部でのy軸位置を取得して、画面のサイズと比較。
+
+
+ ////////////////////////////////やること
+ 　//clickによる位置移動
+ 　back, delete
+  //範囲選択
+  コピペ
+  undo, redo
+        stackにindexと元のpiece、lineのデータを蓄積して反映すればよい
+
+  mainのscreenは右側に開いたファイルを5-10の上限を設けてストック可能にし、その下の部分にドロップすることで打ち上げ可能に
+
+  改行を行った場合の移動
+    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ///////////////////////バグ
+
+
+
+
+
+///// for文でspan[i]を使用する場合に、allocateの場合(iが_size以上になる場合)は例外が発生するっぽい
+for (int i = 0; i < layoutCount; i++)
+{
+var content = table.GetLineSpanFromPiece(firstPieceIndex, lineSpan[i]);
+
+
+
+
+////改行にpieceを渡した後そのpieceの後ろに移動して追記するとpieceの参照位置がおかしくなる
+////最後の一文字だけ改行に渡した場合にびょうがされない
+改行を行った際にpieceの数がallocateのデータを含んでいない。allocateする時点で
+=>DisposeAllocateの時点でallocate側のデータを転写後、_sizeを反映するのを忘れていた
+
+
+////一度移動と操作を行った後最後の行に移動した場合に入力に対してエラーがでる。firstPieceとcurrentPieceの一致判定で不整合が生じていたので周辺を確認
+////    => piece追加後なので問題無かった
+
+=> SetSelectPointにおいて、最後のpieceである場合のcurrentPieceの処理を忘れていたため firstPiece > currentPieceとなりlengthが-となっていた 
+
+//clickによる選択位置移動の不整合
+=> GetFirstPiece()の実行前にcurrentPieceを変更していたせいで不整合が生じていた。わかりやすいように引数にcurrentPiece取るようにしたほうがいいかも
+
+
+
+////　MouseMoveによる範囲選択でMouseUpによる操作位置確定処理を行った場合にcaretの位置がひとつ前のpieceの後ろになってしまう(ずれる)
+操作自体は正確に行えている。
+=> selectingをfalseにするタイミングを変える(二重になっていた部分を削った)ことでpieceではなくcharIndexによるcaret位置算出を使用することにした。
+    論理的な原因の探索は明日以降に後回し
+    //currentPieceをpieceControlする前は一つ前にしているあたりが怪しい気がするが、pieceの分割が行われているので問題にならないはず
+
+
+
+////　範囲選択状態で上下移動を行うと(おそらく一番下の行がlayoutArrayの外に出た場合)、一番下の行の分のfillRectAngleが発生していない
+    =>　範囲の補正(layoutArray.TryGetGapLineSpan)をミスっていたのを直し忘れていた
+
+
+//// 範囲選択、CopyRangeAndDeleteにおいてコピー範囲の一番上の行がRebuildLayoutされていなさそう
+
+
+///////////////////////謎
+//piece自体は呼ばれたタイミングでspanから切り出してるっぽい?
+//LogChecker内部で呼び出さない(代入しかしない場合、piece自体の値は変わらない。)
+// => 内部で、呼び出したpieceを代入しなかった場合に次に呼び出されるpieceがその処理によって変更されたpieceになるようになっている?

@@ -1,6 +1,8 @@
-﻿using System;
+﻿using SharpGen.Runtime;
+using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Reflection.Metadata;
 using System.Text;
 using Vortice.DirectWrite;
@@ -67,7 +69,8 @@ public readonly struct WrapperTextLayout
     }
 
     //font変更などで内容そのまま
-    public WrapperTextLayout(char[] textInstance, int textLength, IDWriteTextFormat textFormat, SizeF size)
+    /*
+    public WrapperTextLayout(Span<char> content, int textLength, IDWriteTextFormat textFormat, SizeF size)
     {
         this.textInstance = textInstance;
         this.textLength = textLength;
@@ -81,6 +84,7 @@ public readonly struct WrapperTextLayout
              size.Height
         );
     }
+    */
 
     //基本作成
     public WrapperTextLayout(Span<char> content, IDWriteTextFormat textFormat, SizeF size)
@@ -123,6 +127,24 @@ public readonly struct WrapperTextLayout
         return layoutInstance.Metrics;
     }
 
+    /*
+    public int GetHitTextPosition(Vector2 point)
+    {
+        HitTestMetrics hit = layoutInstance.HitTestPoint(
+            point,
+            out RawBool isTrailingHit,
+            out RawBool isInside
+        );
+
+        if (isInside)
+        {
+            
+        }
+
+        return (int)hit.TextPosition;
+    }
+    */
+
     public void SetMaxWidth(float widthF)
     {
         //参照をコピーしているので問題ない
@@ -136,23 +158,107 @@ public readonly struct WrapperTextLayout
             //layoutInstance = null;
             return;
         }
-            layoutInstance?.Dispose();
+
+        //test
+        var span = GetSpan();
+        foreach (char c in span)
+        {
+            LogChecker.AddChara(c);
+        }
+        //
+
+        layoutInstance?.Dispose();
         CharContentsPool.Return(textInstance);
     }
 
     public float GetHeight()
     {
-        if(layoutInstance is null)
-            return 0f;
+
 
         var metrics = layoutInstance.Metrics;
         return metrics.Height;
 
     }
+
+    public int GetCharCount()
+    {
+        if (sharing)
+            return 0;
+        return textLength;
+    }
+
+    public Span<char> GetSpan()
+    {
+        return new Span<char>(textInstance, 0, textLength);
+    }
+
+    public (HitTestMetrics[], int) GetHitMetrics(Vector2 origin)
+    {
+        //内部で配列を生成している。PoolArrayで置き換える。
+        //小中規模の配列の生成が高頻度で行われるはず。
+        uint start = 0;
+        uint length = (uint)textLength;
+
+        HitTestMetrics[] array = InternalGetHitMetrics(start, length, origin);
+        return (array, textLength);
+
+    }
+    public (HitTestMetrics[], int) GetHitMetrics(uint start, Vector2 origin)
+    {
+        //内部で配列を生成している。PoolArrayで置き換える。
+        //小中規模の配列の生成が高頻度で行われるはず。
+        uint length = (uint)textLength - start;
+
+        HitTestMetrics[] array = InternalGetHitMetrics(start, length, origin);
+        return (array, (int)length);
+
+    }
+    public HitTestMetrics[] GetHitMetrics(Vector2 origin, uint length)
+    {
+        //内部で配列を生成している。PoolArrayで置き換える。
+        //小中規模の配列の生成が高頻度で行われるはず。
+        uint start = 0;
+
+        HitTestMetrics[] array = InternalGetHitMetrics(start, length, origin);
+        return array;
+
+    }
+
+    public HitTestMetrics[] GetHitMetrics(uint start, Vector2 origin, uint length)
+    {
+        //内部で配列を生成している。PoolArrayで置き換える。
+        //小中規模の配列の生成が高頻度で行われるはず。
+
+        HitTestMetrics[] array = InternalGetHitMetrics(start, length, origin);
+        return array;
+
+    }
+
+
+
+    //Voritceでは都度配列を生成しているため、PoolArrayで置き換える。
+    //受取先でArrayPoolに対するreturn必須
+    internal HitTestMetrics[] InternalGetHitMetrics(uint start, uint length, Vector2 origin)
+    {
+        layoutInstance.HitTestTextRange(start, length, origin.X, origin.Y, null, out var actualHitTestMetricsCount);
+
+        //受取先でreturn必須
+        HitTestMetrics[] array = ArrayPool<HitTestMetrics>.Shared.Rent((int)actualHitTestMetricsCount);
+
+        if (actualHitTestMetricsCount != 0)
+        {
+            layoutInstance.HitTestTextRange(start, length, origin.X, origin.Y, array, out var _);
+
+        }
+
+        return array;
+    }
 }
 
 
 
+
+/*
 public struct SizeWrapperTextLayout
 {
 
@@ -162,4 +268,4 @@ public struct SizeWrapperTextLayout
     public char[] textInstance;
     public int textLength;
 
-}
+}*/

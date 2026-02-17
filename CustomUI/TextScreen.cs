@@ -36,6 +36,7 @@ internal class TextScreen : SplitContainer
 
     //Pub先でint生成するよりこっちで一回判定するほうが安いはず
     private int pastWidth;
+    private int pastHeight;
 
     public ScreenSetting screenSetting { get; private set; }
 
@@ -44,6 +45,7 @@ internal class TextScreen : SplitContainer
         //this.Resize += ResizeScreen;
 
         pastWidth = Width;
+        pastHeight = Height;
 
         screenIndex = GlobalScreenIndex.GetScreenIndex();
 
@@ -178,6 +180,14 @@ internal class TextScreen : SplitContainer
             var pub = GlobalMessagePipe.GetPublisher<int, ScreenWidth>();
             pub.Publish(screenIndex, new ScreenWidth(Width));
             pastWidth = Width;
+        }
+
+        if (pastHeight != Height)
+        {
+            var pub = GlobalMessagePipe.GetPublisher<int, ScreenHeight>();
+            pub.Publish(screenIndex, new ScreenHeight());
+            pastHeight = Height;
+
         }
     }
 

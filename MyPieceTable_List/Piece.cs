@@ -40,19 +40,13 @@ public struct Piece
         this.indention = false;
     }
 
-    public Piece(int start, int length, bool indention)
-    {
-        this.start = start;
-        this.length = length;
-        edit = true;
-        this.indention = indention;
-    }
-    public Piece(int start, int length, bool indention, bool edit)
+
+    public Piece(int start, int length, bool edit)
     {
         this.start = start;
         this.length = length;
         this.edit = edit;
-        this.indention = indention;
+        this.indention = false;
     }
 
     public Piece(bool indention)
@@ -63,20 +57,22 @@ public struct Piece
         this.indention = indention;
     }
 
-    //改行を実テキストに含めるとTextLayoutが改行を含んでしまうので、書き出しタイミングで行を追加するようにして基本無視する。
-    public Piece AddIndention()
-    {
-        //this.length++;
-        this.indention = true;
 
-        return this;
 
-    }
-
-    public Piece UpdateLength(int expandSize)
+    public Piece SumLength(int expandSize)
     {
         this.length += expandSize;
         return this;
+    }
+    public Piece SubtractionLength(int shrinkSize)
+    {
+        this.length -= shrinkSize;
+        return this;
+    }
+
+    public bool CheckEmpty()
+    {
+        return !indention && length == 0;
     }
 
 }
@@ -113,5 +109,23 @@ public struct LineData
 
 
 
+}
+*/
+
+
+//select中 => clickかKey移動。pieceのデータが変動することはない
+/*
+public struct SelectingPoint 
+{
+    //どの行か
+    public int lineIndex;
+    //その行の何文字目か
+    public int charIndex;
+
+    public SelectingPoint(int lineIndex, int charIndex)
+    {
+        this.lineIndex = lineIndex;
+        this.charIndex = charIndex;
+    }
 }
 */

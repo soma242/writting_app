@@ -20,11 +20,11 @@ public partial class TempAllocateList<T>
         return new Span<T>(_tempAllocate, start, length);
     }
 
-    //linkPos => Count(最大index+1なのでそのままでいい)
+    //linkPos => mainCount(最大index+1なのでそのままでいい)
     //要求範囲が接続点を跨いでいるかどうか
     internal bool LinkContains(int start, int length)
     {
-        return (uint)(Count - start) < (uint)length;
+        return (uint)(mainCount - start) < (uint)length;
     }
 
     //_tempAllcateから切り取ったspanを_itemsにコピーして、一つのspanとして返すための準備をする。
@@ -41,7 +41,8 @@ public partial class TempAllocateList<T>
                 CopyTempToMainWithResize(length);
             }
         }
-        var target = new Span<T>(_items, Count, length);
+        //Spanとして渡すためにTempの要素をMainにコピーするためのspan。main配列の使用中の最後のindex+1からlength
+        var target = new Span<T>(_items, mainCount, length);
         content.CopyTo(target);
     }
 
@@ -51,28 +52,42 @@ public partial class TempAllocateList<T>
         Grow(checked(_size + length));
     }
 
-    private Span<T> SlicceSpanWithAllocating(int spanStart, int length)
+    private Span<T> SliceSpanWithAllocating(int spanStart, int length)
     {
         //spanStart => 呼び出しもとで要求されたSpanの開始位置。
+
+        //要求されたspanは接続点をまたいでいるのか
         if (LinkContains(spanStart, length))
         {
             //spanの長さから、元データのspanStartから最後の要素までの距離を引いたもの
-            int spanLength = length - (Count - spanStart);
+            int spanLength = length - (mainCount - spanStart);
+
+            if(spanLength < 0)
+            {
+                LogChecker.WriteLog("spanLengthがマイナス, length"+length);
+                return Span<T>.Empty;
+            }
+            //tempの中の必要データを作成してコピー用に渡す。
             var content = TempAllocateSpan(_tempStart, spanLength);
             CopyTempToMain(content);
 
             //最後に元配列から切り取って返す
-            return AsSliceSpan(spanStart, length);
+            return SliceSpanOnlyMain(spanStart, length);
         }
-        else if (spanStart < Count)
+        else if (spanStart < mainCount)
         {
-            return AsSliceSpan(spanStart, length);
+            return SliceSpanOnlyMain(spanStart, length);
         }
         else
         {
             //tempから切り取って返す
-            return TempAllocateSpan(spanStart - Count, length);
+            return TempAllocateSpan(spanStart - mainCount, length);
         }
+    }
+
+    internal Span<T> SliceSpanOnlyMain(int start, int length)
+    {
+        return new Span<T>(_items, start, length);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -80,7 +95,7 @@ public partial class TempAllocateList<T>
     {
         if (!_allocating)
         {
-            return new Span<T>(_items, 0, Count);
+            return new Span<T>(_items, 0, mainCount);
         }
         else
         {
@@ -89,7 +104,9 @@ public partial class TempAllocateList<T>
             //NonInlining
             var content = TempAllocateSpan(_tempStart, _tempSize);
             CopyTempToMain(content);
-            return new Span<T>(_items, 0, Count + content.Length);
+            //Countを二つの配列のsize合計に変更した
+            return new Span<T>(_items, 0, Count);
+            //return new Span<T>(_items, 0, Count + content.Length);
            
         }
     }
@@ -104,7 +121,7 @@ public partial class TempAllocateList<T>
         {
             Grow(_size + length);
         }
-        return new Span<T>(_items, Count, length);
+        return new Span<T>(_items, mainCount, length);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -115,10 +132,10 @@ public partial class TempAllocateList<T>
 
         //開始位置から最後までの距離より大きくは返さない
         if (!_allocating)
-            return new Span<T>(_items, realStart, Math.Min(length, Count - realStart));
+            return new Span<T>(_items, realStart, Math.Min(length, mainCount - realStart));
         else
         {
-            return SlicceSpanWithAllocating(realStart, Math.Min(length, Count+TempCount - realStart));
+            return SliceSpanWithAllocating(realStart, Math.Min(length, Count - realStart));
         }
     }
 
@@ -127,7 +144,7 @@ public partial class TempAllocateList<T>
     {
         if (!_allocating)
         {
-            return new Span<T>(_items, 0, Count);
+            return new Span<T>(_items, 0, mainCount);
         }
         else
         {
@@ -136,7 +153,7 @@ public partial class TempAllocateList<T>
             //NonInlining
             var content = TempAllocateSpan(_tempStart, _tempSize);
             CopyTempToMain(content);
-            return new Span<T>(_items, 0, Count + content.Length);
+            return new Span<T>(_items, 0, Count);
 
         }
     }
@@ -146,11 +163,11 @@ public partial class TempAllocateList<T>
     {
         if (!_allocating)
         {
-            return new Span<T>(_items, 0, Count);
+            return new Span<T>(_items, 0, mainCount);
         }
         else
         {
-            return SlicceSpanWithAllocating(0, Count+TempCount);
+            return SliceSpanWithAllocating(0, Count);
         }
     }
 
@@ -167,7 +184,7 @@ public partial class TempAllocateList<T>
         }
 
         //Count => 最後のインデックス+1
-        return new Span<T>(_items, Count, length);
+        return new Span<T>(_items, mainCount, length);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -180,7 +197,7 @@ public partial class TempAllocateList<T>
         else
         {
             //NonInlining
-            return SlicceSpanWithAllocating(0, length);
+            return SliceSpanWithAllocating(0, length);
 
         }
     }
@@ -189,10 +206,29 @@ public partial class TempAllocateList<T>
     public Span<T> AsSliceSpan(int start, int length)
     {
         if (!_allocating)
+        {
+            /*
+            if ((uint)(start + length) > (uint)_size)
+            {
+                LogChecker.WriteLog("outOfRange, _start " + start + "_length" + length);
+                return Span<T>.Empty;
+            }
+            */
             return new Span<T>(_items, start, length);
+        }
         else
         {
-            return SlicceSpanWithAllocating(start, length);
+            if ((uint)(start + length) > (uint)Count)
+            {
+                //ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();
+
+                LogChecker.WriteLog("__outOfIndex, start:" + start + ",length:" + length);
+                LogChecker.WriteLog("count" + Count);
+                return Span<T>.Empty;
+            }
+
+
+            return SliceSpanWithAllocating(start, length);
         }
     }
 }

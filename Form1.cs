@@ -120,8 +120,8 @@ public partial class Form1 : Form
 
         */
 
-        int size = Unsafe.SizeOf<SizeWrapperTextLayout>();
-        LogChecker.WriteLog("WrapperTextLayout size: " + size.ToString() + " byte");
+        //int size = Unsafe.SizeOf<SizeWrapperTextLayout>();
+        //LogChecker.WriteLog("WrapperTextLayout size: " + size.ToString() + " byte");
 
     }
 
@@ -153,11 +153,15 @@ public partial class Form1 : Form
         //builder.AddMessageBroker<int, ScreenMainTextMessage>();
 
         builder.AddMessageBroker<int, ScreenWidth>();
+        builder.AddMessageBroker<int, ScreenHeight>();
         builder.AddMessageBroker<int, ExpandMainTexts>();
         builder.AddMessageBroker<int, AlignCall>();
 
         builder.AddMessageBroker<int, TextLayoutHeightChange>();
         builder.AddMessageBroker<int, ReturnScreen>();
+
+
+        builder.AddMessageBroker<int, CaretControl>();
 
         var provider = builder.BuildServiceProvider();
         GlobalMessagePipe.SetProvider(provider);

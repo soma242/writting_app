@@ -35,5 +35,18 @@ public struct ScreenWidth
     public int width;
 }
 
+public struct ScreenHeight { }
+
 public struct TextLayoutHeightChange { }
 public struct ReturnScreen { }
+
+
+
+public struct CaretControl
+{
+    public bool on;
+    public CaretControl(bool on)
+    {
+        this.on = on;
+    }
+}

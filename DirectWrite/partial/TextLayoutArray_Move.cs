@@ -7,162 +7,250 @@ namespace writting_app.DirectWrite;
 public partial class TextLayoutArray
 {
 
-    private WrapperTextLayout[]? temp = null;
-    private int tempLength = 0;
 
-    public void ArrayControl(float layoutsOrigin)
+    //realLastは下側の行が足りていない場合に使用される。
+
+    //Scrollから呼ばれる
+    //より下側の要素を表示する
+    public bool CheckMoveDown(float paintLayoutsOrigin, out int layoutCount, out float sumHeight)
     {
-        if (MoveArray(layoutsOrigin, out bool up, out int count))
-        {
-            //上書きされて実体がなくなる部分のDisposeを行う。ここで漏れるとリークする。
-            //realStart,realLastは　入るデータがないときに、要素の上書き(生成)をする必要をなくし、呼び出し回数を必要最小限にするための措置。
-            //RealStart,realLastの外に出ているデータは、内側に移動されているはずなのでDisposeする必要はない。Disposeすると、二重Disposeになってしまうため、避ける。
-            if (up)
-            {
-                var disposeSpan = new Span<WrapperTextLayout>(_array, realLast - count, count);
-                foreach (var item in disposeSpan)
-                {
-                    item.Dispose();
-                }
 
-                Array.Copy(_array, 0, _array, count-1, _size - count);
+
+        //上側に移動 => 基準要素の下側が画面に映っているかを確認
+        layoutCount = 0;
+        sumHeight = 0f;
+
+        //内部のTextLayoutが一つしか存在しないのなら、それだけを保持し続ける。
+        //
+        if (realLast == 0)
+            return false;
+
+
+        //layoutsOriginは負の値
+        float lower = standard_lower + paintLayoutsOrigin;
+
+        //LogChecker.WriteLog("lower: " +lower);
+
+        
+        if (lower < 0)
+        {
+            //映っていないならば現在のstandardと必要分のTextLayoutをDisposeして下側に新しいものを生成
+            // => 幾つ再生成する必要があるかを返す
+            do
+            {
+                //全体入れ替えの場合の処理を追加するならLayoutCountを増やした後で確認
+
+
+                //次の要素の高さを足す。 => 次の要素の下界をチェック
+                //　layoutOriginから要素順に下側に表示されていく(y座標がマイナスに向かう)ので、引き算
+                layoutCount++;
+                lower += _array[layoutCount].GetHeight();
+
+                if (layoutCount == realLast)
+                    break;
+
+            } while (lower < 0);
+
+
+
+            var disposeSpan = new Span<WrapperTextLayout>(_array, 0, layoutCount);
+            //LogChecker.WriteLog("layoutCount:" + layoutCount + "  ");
+            foreach (var item in disposeSpan)
+            {
+
+                //要素を仮想化した際の差分
+                sumHeight += item.GetHeight();// - virtualHeight;
+                item.Dispose();
+            }
+            //realLastまでの長さ => realLast+1
+            Array.Copy(_array, layoutCount, _array, 0, (realLast+1) - layoutCount);
+
+            //standard_indexの位置への補正。これをもとにrealLastを確認するのでこの位置でいい
+            standard_index += layoutCount;
+            
+            //standardの要素が変わったので実行
+            //UpdateStandardLower();
+
+            //realLastの要素に入れられる行がまだ存在しない。
+            int remainLine = (standard_index + realLast) - (screenSetting.lineCount-1);
+            //LogChecker.WriteLog("_remainLine:" + remainLine);
+            if (remainLine > 0)
+            {
+                
+                realLast -= remainLine;
+                layoutCount = Math.Max(0,layoutCount - remainLine);
+                //LogChecker.WriteLog("_realLast:" + realLast);
+
             }
 
+
+            return true;
 
         }
         else
         {
-            return;
+            //映っている　=> 問題ない
+            return false;
         }
+
+
     }
 
-    //Paintのタイミングにscrollが行われていた場合に呼ばれる関数から呼ばれる。
-    internal bool MoveArray(float layoutsOrigin, out bool up, out int count)
+    //Scrollから呼ばれる
+    //より上側の要素をセットする。
+    //tempStackの分だけデータをずらして挿入する
+    public void MoveUp(int count)
     {
-        //
+        if(count == 0) return;
 
-        const float upperLimit = -5f;
+        //countが_sizeより大きい場合(1Scrollで画面全体塗り替える)の処理(基本必要ない)については後で考える
 
-        count = 0;
+        standard_index -= count;
 
-        //LayoutsOriginはいまのところマイナスの値。
-        //upper => 基準要素の上端がある位置。0なら画面上端
-        //lower => 基準要素の下端がある位置。
-        float upper = standard_upper + layoutsOrigin;
-        float lower = standard_lower + layoutsOrigin;
-        if(upper < upperLimit)
+
+
+
+        //可能であれば描画要素を増やす。
+        int newLast = Math.Min(realLast + count, _size - 1);
+
+
+
+
+        //ここでrealLastを用いるのでnewLastが必要
+        int disposeLength = Math.Max(
+            0,
+            realLast + count - (_size - 1)
+        );
+
+
+        //現在のrealLast(含む)から、disposeLengthの分だけ前の要素をdispose
+        if (disposeLength > 0)
         {
-            //standardが画面内一番上の要素ではなくなった
-            //上の要素の高さをupperから、引いていって
-            int nextStandard = margineCapacity;
 
-            //fontの高さとupperの数値から最大の要素数を計算して、arrayPoolから借りてくる
-
-
-
-            up = true;
-
-            var span = new Span<WrapperTextLayout>(_array, 0, margineCapacity);
-            for (int i = span.Length - 1; i >= 0; i--)
+            var disposeSpan = new Span<WrapperTextLayout>(_array, realLast - (disposeLength - 1), disposeLength);
+            foreach (var item in disposeSpan)
             {
-                var item = span[i];
-                //一つ上の要素の高さを引く　=> 一つ上の要素の上端の位置
-                upper -= item.GetHeight();
-                count++;
-                if (upper > upperLimit)
-                    return true;
+                item.Dispose();
             }
-            /*
-            int 
-            while(upper < upperLimit)
-            {
+        }
 
-                //upper -= margineCapacity
-            }
-            return;
-            */
-        }
-        else if(lower > 0)
-        {
-            up = false;
-        }
-        up = true;
-        return false;
+        //newLastを反映
+        realLast = newLast;
+
+
+        //count分の要素を上側に追加するのでその分ずらす
+        Array.Copy(_array, 0, _array, count, (realLast + 1) - count);
+
+        //内部でclearを行っている。
+        var content = tempStack.PopAll();
+        //後ろから順に全てを_arrayに移して
+        var target = new Span<WrapperTextLayout>(_array, 0, count);
+
+        content.CopyTo(target);
+
+
     }
 
-    
-
-
-    //array内部要素のdisposeはクラス内で行う。
-    //上書きの場合も必ず呼ぶこと
-
-    //複数の手順を呼び出すので外側でlockをかけること
-    /*
-    public int MustLockMoveUpArray(int nextStandard)
+    //操作位置移動に伴う位置の移動。
+    public void MoveUpWithControl(int count)
     {
+        if(count == 0) return;
 
-        //持ってくるlineが存在するか確認すること
-        //nextStandard => 次の基準の要素番号。配列のmarginCapacity+1番目　=>　一番目の要素のindexが0より小さい場合確認
-        int firstIndex = nextStandard - margineCapacity;
-        if(firstIndex < 0)
+        //countが_sizeより大きい場合(1Scrollで画面全体塗り替える)の処理(基本必要ない)については後で考える
+
+        standard_index -= count;
+
+
+
+
+        //可能であれば描画要素を増やす。
+        int newLast = Math.Min(realLast + count, _size - 1);
+
+
+
+
+        //ここでrealLastを用いるのでnewLastが必要
+        int disposeLength = Math.Max(
+            0,
+            realLast + count - (_size - 1)
+        );
+
+
+
+        //現在のrealLast(含む)から、disposeLengthの分だけ前の要素をdispose
+        if (disposeLength > 0)
         {
-            realStart = -1 * firstIndex;
-        }
 
-        //nextStandard、画面上端との比較を再帰処理で行って算出したものをここに入れる
-
-            //描写する要素を上の物に変更するので
-            //下にある要素を削除して、上側に要素を追加する
-            // => 元の基準要素は下に下がり、上側の要素を新しい基準要素に選ぶ
-
-            //元の基準要素のほうがindexは大きい
-            int length = standard_index - nextStandard;
-
-            //基準の更新
-            standard_index = nextStandard;
-            //upper, lower
-
-            float sumHeight = 0f;
-
-
-            int temp = _size - length;
-
-            var disposeSpan = new Span<WrapperTextLayout>(_array, temp, length);
-            foreach (var wrapper in disposeSpan)
+            var disposeSpan = new Span<WrapperTextLayout>(_array, realLast - (disposeLength - 1), disposeLength);
+            foreach (var item in disposeSpan)
             {
-                wrapper.Dispose();
+                item.Dispose();
             }
-
-            //spanの場合testだと一応不整合は生じなかったが、array.Copyとそれほど性能が離れているわけでは無かったのでこっちを採用
-            Array.Copy(_array, 0, _array, length, temp);
-
-            //このあと上側の空いた部分に要素を追加
-
-            //仮想化している要素がlengthだけ減る。
-            //仮想化されていた要素がlengthだけ実体化される。
-            //基準点は元の要素の上にあるので境界位置の値はどちらも小さくなっているはず
-
-            //仮想化を解いた分だけvirtualHeightとの差分をスクロール位置に反映
-            //TextLayoutの位置はPaintのタイミングで生成されるのでこっちでは触らないが、その分の補正はこのクラスで取得する。
-            //高さだけでよい。
-
-            //// 基準位置の補正
-            // 仮想化を解いた => 増えた要素のHeight - virtualHeight 増える
-            // 基準点の変更 => 変更後の基準点の下にある要素の　Height分減る
-
-            //// 位置の補正
-            // 増えた要素のHeight - virtualHeight 増える
-
-            //lineDataとpieceTableから文章を生成してlengthの数だけ上の要素を生成する。
-            return length;
         }
-        //realStartUsingがtrueの場合に、realStartの値を減らして、0になったならfalseに変える
-        public int MustLockMoveDownArray(int nextStandard)
+
+        //newLastを反映
+        realLast = newLast;
+        Array.Copy(_array, 0, _array, count, (realLast+1) - count);
+
+
+    }
+
+    public void MoveDownWithControl(int count)
+    {
+        if(count == 0) return;
+
+        standard_index += count;
+
+        //可能であれば描画要素を増やす。
+        int newLast = Math.Min(realLast + count, _size - 1);
+
+        //ここでrealLastを用いるのでnewLastが必要
+        int disposeLength = Math.Max(
+            0,
+            realLast + count - (_size - 1)
+        );
+
+        //現在のrealLast(含む)から、disposeLengthの分だけ前の要素をdispose
+        if (disposeLength > 0)
         {
-            if(realStartUsing)
+            //下から上に移動する際に上書きされる要素をDispose
+            var disposeSpan = new Span<WrapperTextLayout>(_array, 0, disposeLength);
+            foreach (var item in disposeSpan)
+            {
+                item.Dispose();
+            }
         }
 
-     */
+        realLast = newLast;
+        Array.Copy(_array, count, _array, 0, (realLast + 1) - count);
+
+    }
+
+
+    //改行時の移動
+    //指定要素以下の要素を一つ後ろにずらす
+    //操作位置+1のindexを渡される
+    public bool MoveWithLineBreak(int index)
+    {
+        //0-((_size-1)-1)の範囲でなければreturn
+        if ((uint)index >= (uint)(_size - 1))
+            return false;
+
+        if(realLast == _size - 1)
+        {
+            _array[realLast].Dispose();
+
+        }
+        else
+        {
+            realLast++;
+        }
+
+        Array.Copy(_array, index, _array, index + 1, (realLast - index)+1);
+
+        return true;
+    }
+
 
 
 }

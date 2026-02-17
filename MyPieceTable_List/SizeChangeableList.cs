@@ -130,6 +130,31 @@ public partial class SizeChangeableList<T>
         }
     }
 
+    public void AddRangeReadOnlySpan(ReadOnlySpan<T> span)
+    {
+        lock (gate)
+        {
+            int length = span.Length;
+            if (length > 0)
+            {
+                //もしも(配列サイズ-現在の要素数を引いたものよりlengthがおおきければ)配列の拡大を行う
+                if (_items.Length - _size < length)
+                {
+                    //オーバーフローチェック。オーバーフローしていたら例外が発生する
+                    Grow(checked(_size + length));
+                }
+
+                var slice = new Span<T>(_items, Count, length);
+                //AggressiveInlining, Memmove
+                span.CopyTo(slice);
+                _size += length;
+
+            }
+
+
+        }
+    }
+
     public void OverWriteWithSpan(Span<T> span)
     {
         int length = span.Length;

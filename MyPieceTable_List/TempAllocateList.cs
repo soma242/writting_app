@@ -66,30 +66,38 @@ public partial class TempAllocateList<T>
     */
 
 
+    //arrayの切り取り
     //切り取り始める位置から
     public void TempAllocate(int index)
     {
+        //分割するひとつ前のindexを受け取ってくる
+        int allocateIndex = index + 1;
+
+        if ((uint)allocateIndex > (uint)_size)
+        {
+            return;
+        }
+
         //元arrayから切り取る長さ
-        int newSize = (Count - 1) - index;
+        int newSize = _size - allocateIndex;
 
         //ArrayPoolから借りたら必ずtrueにする
         if (_allocating)
         {
-            var span = new Span<T>(_tempAllocate, _tempStart, _tempSize);
 
 
             //newSizeが現在の配列内に収まる長さなら
             if ((uint)newSize < (uint)_tempAllocate.Length)
             {
                 //現在の配列が許容できるならそのまま残す
-                var contentSpan = new Span<T>(_items, index, newSize);
+                var contentSpan = new Span<T>(_items, allocateIndex, newSize);
                 AllocateSpan(contentSpan);
             }
             else
             {
                 ArrayPool<T>.Shared.Return(_tempAllocate);
                 _tempAllocate = ArrayPool<T>.Shared.Rent(newSize);
-                var contentSpan = new Span<T>(_items, index, newSize);
+                var contentSpan = new Span<T>(_items, allocateIndex, newSize);
                 AllocateSpan(contentSpan);
             }
         }
@@ -97,10 +105,61 @@ public partial class TempAllocateList<T>
         {
             _allocating = true;
             _tempAllocate = ArrayPool<T>.Shared.Rent(newSize);
-            var contentSpan = new Span<T>(_items, index, newSize);
+            var contentSpan = new Span<T>(_items, allocateIndex, newSize);
             AllocateSpan(contentSpan);
         }
 
+        RemoveRange(index);
+    }
+
+    //Pieceの分割時に、分割した後ろ側を受け取って_tempAllocateの最初の要素にする
+    public void TempAllocate(int index, T splitData)
+    {
+        //分割するひとつ前のindexを受け取ってくる
+        int allocateIndex = index + 1;
+
+        //_sizeはindex次元で最後尾+1
+        if ((uint)allocateIndex > (uint)_size)
+        {
+            return;
+        }
+
+        //元arrayから切り取る長さ
+        //_tempAllocateに要求するサイズ
+        //一つ追加しているので ArrayPoolから借りるときには+1
+        int newSize = _size - allocateIndex;
+
+        //ArrayPoolから借りたら必ずtrueにする
+        if (_allocating)
+        {
+
+
+            //newSizeが現在の配列内に収まる長さなら
+            if ((uint)newSize < (uint)_tempAllocate.Length)
+            {
+                //現在の配列が許容できるならそのまま残す
+                var contentSpan = new Span<T>(_items, allocateIndex, newSize + 1);
+                AllocateSpan(1,contentSpan);
+            }
+            else
+            {
+                ArrayPool<T>.Shared.Return(_tempAllocate);
+                _tempAllocate = ArrayPool<T>.Shared.Rent(newSize+1);
+                var contentSpan = new Span<T>(_items, allocateIndex, newSize);
+                AllocateSpan(1, contentSpan);
+            }
+        }
+        else
+        {
+            _allocating = true;
+            _tempAllocate = ArrayPool<T>.Shared.Rent(newSize + 1);
+            var contentSpan = new Span<T>(_items, allocateIndex, newSize);
+            AllocateSpan(1, contentSpan);
+        }
+
+        _tempAllocate[0] = splitData;
+
+        //個々の値が最初に取ってくるindex
         RemoveRange(index);
     }
 
@@ -110,8 +169,23 @@ public partial class TempAllocateList<T>
             return;
 
         _allocating = false;
+
+        //二つの配列の論理要素数を足したものが現在の主配列の実サイズに収まらないならば拡大
+        if((uint)Count > (uint)_items.Length)
+        {
+            //オーバーフローチェック。オーバーフローしていたら例外が発生する
+            Grow(checked(Count));
+        }
+
+        var content = new Span<T>(_tempAllocate, _tempStart, _tempSize - _tempStart);
+        var target = new Span<T>(_items, _size, _tempSize);
+        content.CopyTo(target);
+        _size = Count;
+        
+        
         ArrayPool<T>.Shared.Return(_tempAllocate);
         _tempAllocate = _zeroArray;
+        _tempSize = 0;
     }
 
 
@@ -213,6 +287,15 @@ public partial class TempAllocateList<T>
             _size = index + 1;
         }
     }
+    public void RemoveLast()
+    {
+        lock (gate)
+        {
+            //struct限定のリストなので確認不要
+
+            _size--;
+        }
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Clear()
@@ -257,4 +340,6 @@ public partial class TempAllocateList<T>
     }
 
 
+
+    //public bool GetAllocate() => _allocating;
 }

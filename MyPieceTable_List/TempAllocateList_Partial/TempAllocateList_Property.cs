@@ -7,7 +7,11 @@ namespace writting_app.MyPieceTable;
 public partial class TempAllocateList<T>
     where T : struct
 {
-    public int Count => _size;
+    public int Count => _size + _tempSize;
+
+    public int mainCount => _size;
+    public int MainLastIndex => _size - 1;
+
     public int TempCount => _tempSize;
 
     public T this[int index]
@@ -17,11 +21,27 @@ public partial class TempAllocateList<T>
             lock (gate)
             {
                 // Following trick can reduce the range check by one
-                if ((uint)index >= (uint)_size)
+                if ((uint)index >= (uint)Count)
                 {
-                    ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();
+                    //ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();
+                    LogChecker.WriteLog("outOfIndex: " + index + "Count" + Count);
+                    return _items[0];
                 }
-                return _items[index];
+                if (!_allocating)
+                {
+                    return _items[index];
+                }
+                else
+                {
+                    if(index < _size)
+                    {
+                        return _items[index];
+                    }
+                    else
+                    {
+                        return _tempAllocate[index - _size + _tempStart];
+                    }
+                }
             }
         }
 
@@ -31,12 +51,42 @@ public partial class TempAllocateList<T>
             {
                 if ((uint)index >= (uint)_size)
                 {
+                    /*
+                    LogChecker.WriteLog("__indexOut, index" + index + ",_Count" + Count);
+                    return;
+                    */
+
+                    /*
+                    if (_allocating)
+                    {
+                        
+                        index -= _size;
+                        if((uint)index >= _tempSize)
+                        {
+                            ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();
+
+                        }
+                        else
+                        {
+                            _tempAllocate[index] = value;
+                        }
+                    }
+                    else
+                    {
+                        ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();
+
+                    }
+                    */
                     ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();
+
+
                 }
+                //LogChecker.WriteLog($"_tempSet");
                 _items[index] = value;
             }
         }
     }
+
 
     public int Capacity
     {

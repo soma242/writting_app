@@ -16,15 +16,14 @@ public partial class PieceTableTextBox
         {
             //選択されたとき
             case WM_SETFOCUS:
-                caretTimer.Start();
+                SetCaret();
 
                 originalContext = ImmGetContext(this.Handle);
                 ImmAssociateContext(this.Handle, originalContext);
                 break;
             //選択が外れた時
             case WM_KILLFOCUS:
-                caretVisible = false;
-                caretTimer.Stop();
+                ResetCaret();
 
                 //CommitImeComposition(this.Handle);
 
@@ -71,6 +70,19 @@ public partial class PieceTableTextBox
                     return;
                 }
 
+                Keys key = (Keys)m.WParam;
+                bool ctrl = (Control.ModifierKeys & Keys.Control) != 0;
+
+                if (ctrl)
+                {
+                    HandleControlKey(key);
+                    return;
+                }
+
+                if (HandleKey(key))
+                    return;
+
+
                 char control = (char)m.WParam;
                 if (!char.IsControl(control))
                     break;
@@ -81,12 +93,21 @@ public partial class PieceTableTextBox
                 {
                     break;
                 }
-                LogChecker.AddChara('w');
+                //LogChecker.AddChara('w');
                 int delta = (short)((m.WParam.ToInt64() >> 16) & 0xFFFF) / 120;
                 float deltaY = -delta * wheelValue;
-                scrollY  = MathF.Max(scrollY+deltaY, 0);
-                UpdataLayoutsPosition();
-                LogChecker.WriteLog(deltaY.ToString());
+
+                if(drawer.standardIndex != 0)
+                {
+                    scrollY += deltaY;
+                }
+                else
+                {
+                    scrollY = MathF.Max(scrollY + deltaY, 0);
+                }
+
+                ScrollPosition(delta > 0);
+                //LogChecker.WriteLog(deltaY.ToString());
                 //LogChecker.WriteLog(m.WParam.GetType().ToString());
 
                 break;

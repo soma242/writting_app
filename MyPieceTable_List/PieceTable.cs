@@ -71,32 +71,96 @@ public partial class PieceTable
 
         //test
         this.screenIndex = screenIndex;
-        lineData.Add(0);
+        addData.Add('あ');
+        addData.Add('あ');
+        addData.Add('い');
+        addData.Add('あ');
+
+        addData.Add('あ');
+        addData.Add('い');
+        addData.Add('う');
+        addData.Add('え');
+
+        addData.Add('お');
+        addData.Add('か');
+        addData.Add('き');
+        addData.Add('く');
+        addData.Add('け');
+        addData.Add('こ');
+        addData.Add('さ');
+
+
+        lineData.Add(2);
+        lineData.Add(2);
+        lineData.Add(2);
+        lineData.Add(2);
+        lineData.Add(2);
+
+        lineData.Add(2);
+        lineData.Add(2);
+        lineData.Add(2);
+        lineData.Add(2);
+        lineData.Add(2);
+        lineData.Add(2);
+        lineData.Add(2);
+
+        lineData.Add(1);
+        pieceList.Add(new Piece(0, 2));
+        pieceList.Add(new Piece(true));
+        pieceList.Add(new Piece(2, 2));
+        pieceList.Add(new Piece(true));
+        pieceList.Add(new Piece(4, 1));
+        pieceList.Add(new Piece(true));
+        pieceList.Add(new Piece(5, 1));
+        pieceList.Add(new Piece(true));
+        pieceList.Add(new Piece(6, 1));
+        pieceList.Add(new Piece(true));
+
+        pieceList.Add(new Piece(7, 1));
+        pieceList.Add(new Piece(true));
+        pieceList.Add(new Piece(8, 1));
+        pieceList.Add(new Piece(true));
+        pieceList.Add(new Piece(9, 1));
+        pieceList.Add(new Piece(true));
+        pieceList.Add(new Piece(10, 1));
+        pieceList.Add(new Piece(true));
+        pieceList.Add(new Piece(11, 1));
+        pieceList.Add(new Piece(true));
+        pieceList.Add(new Piece(12, 1));
+        pieceList.Add(new Piece(true));
+        pieceList.Add(new Piece(13, 1));
+        pieceList.Add(new Piece(true));
+
+        pieceList.Add(new Piece(14, 1));
+       
     }
 
     public void AddChar(Span<char> content,ref int currentPiece, int currentLine) 
     {
-        LogChecker.WriteLog("___currentPiece: " + currentPiece);
+        //LogChecker.WriteLog("___currentPiece: " + currentPiece);
         if (slice)
         {
             pieceList.Add(new Piece(addData.Count, content.Length));
             currentPiece++;
-            //LogChecker.WriteLog("___preLine: " + lineData[currentLine]);
+            LogChecker.WriteLog("___preLine: " + lineData[currentLine]);
             lineData[currentLine]++;
-            //LogChecker.WriteLog("___afterLine: " + lineData[currentLine]);
+            LogChecker.WriteLog("___afterLine: " + lineData[currentLine]);
             slice = false;
         }
         else
         {
             var piece = pieceList[currentPiece];
-            pieceList[currentPiece] = piece.UpdateLength(content.Length);
+            pieceList[currentPiece] = piece.SumLength(content.Length);
 
         }
         addData.AddRangeSpan(content);
 
-        LogChecker.WriteLog("___addData.contetn: " + content.ToString());
+        //LogChecker.Clear();
+        //LogChecker.WriteLog("___addData.content: " + content.ToString());
+        //LogChecker.WriteLog("___addData.contentIndex: " + (addData.Count-1));
         LogChecker.WriteLog("___piece.Count: " + pieceList.Count);
-        LogChecker.WriteLog("___Line.Count: " + lineData.Count);
+        //LogChecker.WriteLog("___Line.Count: " + lineData.Count);
+        //LogChecker.WriteLog("___currentLinePieceCount: " + lineData[currentLine]);
 
     }
     public void AddChar(char c,ref int currentPiece, int currentLine) 
@@ -114,7 +178,7 @@ public partial class PieceTable
         else
         {
             var piece = pieceList[currentPiece];
-            pieceList[currentPiece] = piece.UpdateLength(1);
+            pieceList[currentPiece] = piece.SumLength(1);
 
         }
         addData.Add(c);
@@ -124,20 +188,84 @@ public partial class PieceTable
     //最初のPieceの位置とpieceの数から一行分のchar[]を一時的にTempHolderに書き込んでSpanで返す
     public Span<char> GetLineSpanFromPiece(int start, int length)
     {
-        tempCharHolder.Clear();
-        if (pieceList[start].length == 0)
+        /*
+        if ((uint)(start + length) > (uint)pieceList.Count || (uint)start >= (uint)pieceList.Count)
         {
+            LogChecker.Clear();
+            LogChecker.WriteLog("pieceIndexOver");
             return Span<char>.Empty;
         }
+        */
+
+        
+        /*
+        LogChecker.WriteLog("_pieceStart:"+start);
+        LogChecker.WriteLog("_pieceCount:"+length);
+        LogChecker.WriteLog("pieceMax:" + pieceList.Count);
+        //return Span<char>.Empty;
+        */
+
+        if(length == 0)
+        {
+            LogChecker.WriteLog("lengthEmpty");
+            return Span<char>.Empty;
+        }
+
+
+
+
+        tempCharHolder.Clear();
+
+
+        //LogChecker.WriteLog("startIndention"+pieceList[start].indention);
+        //最初のpieceのみの場合
+        if (pieceList[start].indention)
+        {
+            LogChecker.WriteLog("indentionEmpty");
+            return Span<char>.Empty;
+
+        }
+
+
+
         var pieceSpan = pieceList.AsSliceSpan(start, length);
 
         foreach (var piece in pieceSpan)
         {
             LogChecker.WriteLog("GetLineSpanFromPiece Piece: start " + piece.start + " length: " + piece.length);
+            LogChecker.WriteLog("indention" + piece.indention);
             //addDataは書き込まれている部分は不変なのでlock不要
-            var contentPiece = addData.AsSliceSpan(piece.start, piece.length);
-            tempCharHolder.AddRangeSpan(contentPiece);
+            if (piece.edit)
+            {
+                var contentPiece = addData.AsSliceSpan(piece.start, piece.length);
+                tempCharHolder.AddRangeSpan(contentPiece);
+            }
+            else
+            {
+                /*
+                var contentPiece = instance.GetCharSpan().Slice(piece.start, piece.length);
+                tempCharHolder.AddRangeSpan(contentPiece);
+                */
+            }
         }
+
+        /*
+        //最後のpieceがindention出ないのなら
+        var lastPiece = pieceList[start + length];
+        if (!lastPiece.indention)
+        {
+            if (lastPiece.edit)
+            {
+                var contentPiece = addData.AsSliceSpan(lastPiece.start, lastPiece.length);
+                tempCharHolder.AddRangeSpan(contentPiece);
+            }
+            else
+            {
+                var contentPiece = instance.GetCharSpan().Slice(lastPiece.start, lastPiece.length);
+                tempCharHolder.AddRangeSpan(contentPiece);
+            }
+        }
+        */
 
         //LogChecker.WriteLog("GetLineSpanFromPiece TempCharHolder: " + tempCharHolder.AsUsedSpan().ToString());
 
@@ -146,5 +274,33 @@ public partial class PieceTable
     }
 
 
+    public Span<char> GetCharSpan(Piece piece)
+    {
+        if (piece.indention)
+        {
+            //出力の設定に応じて改行のコードを返す。
+            return Global_IndentionData.IndentionSpan;
+        }
+
+
+
+        if (piece.edit)
+        {
+            //addData
+            return addData.AsSliceSpan(piece.start, piece.length);
+        }
+        else
+        {
+            //fileData
+            //////////////////////////////
+            ///
+            //　test
+            return Span<char>.Empty;
+        }
+    }
+
+
+
+    public void SetSlice(bool slice) => this.slice = slice;
 
 }

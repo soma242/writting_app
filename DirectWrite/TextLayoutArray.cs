@@ -22,16 +22,19 @@ public partial class TextLayoutArray
     public int _size;
 
     //何度も生成されるTextLayoutは共有して使いまわす。
-    public char[] sharedCharArray;
+    //public char[] sharedCharArray;
     public IDWriteTextLayout blankLayout;
 
-    //上側が
-    private int realStart;
-    private bool realStartUsing;
+
+    /// <summary>
+    /// 
+    /// </summary>
+    internal ReverseList<WrapperTextLayout> tempStack;
+
 
     // (realLast+1) - realStartで使用されているLengthを算出する。
     //realLastはindexで上書きするため
-    private int realLast;
+    public int realLast;
 
 
     //private int realSize = 0;
@@ -47,7 +50,7 @@ public partial class TextLayoutArray
     //　画面に移る一番上の要素なので画面上端と比較する
     //（TextLayout内での位置）
 
-    public float standard_upper;
+    //public float standard_upper;
     public float standard_lower;
 
     //基準の行番号(listData内のindex)
@@ -57,10 +60,14 @@ public partial class TextLayoutArray
     //固定値。値は適当に決めたので問題あったら変える
     private const float MaxHeight = 2048f;
 
+    //textBoxの幅
+    //都度intから変換するのは無駄なのでキャッシュする
+    private float maxWidthF;
+
     private const int DefaultCapacity = 64;
 
     //上下につけるマージンTextLayoutの数
-    private const int margineCapacity = 1;
+    //private const int margineCapacity = 1;
 
     private const float virtualHeight = 10f;
 
@@ -71,29 +78,128 @@ public partial class TextLayoutArray
         _array = new WrapperTextLayout[capacity];
         this.screenSetting = screenSetting;
 
+        tempStack = new ReverseList<WrapperTextLayout>(8);
+
         //test
         //realStart = 0;
         //InitializeCumulativeSumArray(capacity);
 
-        sharedCharArray = new char[1];
-        sharedCharArray[0] = ' ';
+        //sharedCharArray = new char[1];
+        //sharedCharArray[0] = ' ';
         InitializeBlankLayout();
     }
 
-    public void ArraySizeChange(int screenHeight)
+    //配列の_sizeを初期化する。
+    public void ArraySizeInitialize(int screenHeight)
     {
         int height = screenSetting.fontHeight;
 
         int count = screenHeight / height;
 
+        Resize(count);
+    }
+
+    //配列の_sizeに触る。
+    //最初の一回を除く場合に扱う。
+    //下に追加する。
+    public int ArraySizeChange(int screenHeight)
+    {
+        int pastSize = _size;
+
+        int height = screenSetting.fontHeight;
+
+        int count = screenHeight / height;
 
         Resize(count);
+
+        //縮小の場合は-
+        int sizeGap = _size - pastSize;
+
+        if (sizeGap > 0)
+        {
+            //拡張
+
+            if (realLast + 1 == pastSize)
+            {
+                // (realLast+1)が以前の_sizeと同一ならば、拡張した分のTextLayoutを生成することになる。
+                // (拡張するタイミングでrealLastは拡大されるのでここで触らない。)
+                // 拡張するサイズは存在する行の最大値確認
+
+
+
+                //データのある最後の行か、TextLayoutに入れられる配列の最後の行までの行の小さいほうまでデータを構築する。
+                // lineCount - (standardIndex + realLast)
+                //lastLineからの距離
+
+                //realLastの一つ後ろのindexを含む個数。
+
+                int lastLine = screenSetting.lineCount　- (standard_index + realLast + 1);
+                LogChecker.Clear();
+                LogChecker.WriteLog("lastLine" + lastLine);
+                LogChecker.WriteLog("expandValue" + (_size - (realLast + 1)));
+
+                int expand = Math.Min(_size - (realLast+1), lastLine);
+
+                LogChecker.WriteLog("_sizeGap" + sizeGap);
+                LogChecker.WriteLog("expand_expand" + expand);
+                //expand = 0;
+                //for文の開始位置に使用するためまだ待つ。rebuildした際にどうせ拡張される。
+                //realLast += expand;
+
+                return expand;
+            }
+            else
+            {
+                LogChecker.Clear();
+                LogChecker.WriteLog("_expand and notRebuild");
+                LogChecker.WriteLog("_realLast:" + realLast + "_pastSize" + pastSize);
+
+                //fontSizeに応じて配列の拡張
+
+                //要素の拡張は必要ない。
+
+                //
+                return 0;
+            }
+        }
+        else if(sizeGap < 0)
+        {
+            //縮小
+            //残った部分の取り扱いは呼び出しもとで行うのではみ出した分だけDispose
+
+            if(_size-1 < realLast)
+            {
+                //realLastが縮小後の最後のindexより大きい場合、realLastを調整する。
+
+                LogChecker.WriteLog("__size:" + _size +"__reaLast:" + realLast + "__realLast - _size:" + (realLast - _size));
+
+                //現在の配列の最後のindexの次から
+                var disposeSpan = new Span<WrapperTextLayout>(_array, _size, realLast-(_size-1));
+                foreach (var item in disposeSpan)
+                {
+                    //item.Dispose();
+                }
+                realLast = _size-1;
+            }
+            //else
+            //{
+                //realLastが縮小後の最後のindexより小さい(または同一)場合、realLastから_sizeまでの要素は中身がないので処理は必要ない。
+            //}
+            return 0;
+
+        }
+        else
+        {
+            return 0;
+        }
+
+
 
     }
 
     private void InitializeBlankLayout()
     {
-        var span = new Span<char>(sharedCharArray,0,1);
+        var span = GlobalDirectWriteFactory.blankSpan();
         blankLayout = GlobalDirectWriteFactory.dwFactory_AllowSpan.CreateTextLayout(
             span,
             screenSetting.format,
@@ -103,7 +209,7 @@ public partial class TextLayoutArray
 
     public void Dispose()
     {
-        var span = new Span<WrapperTextLayout>(_array);
+        var span = AsUsedSpan();
         foreach(var item in span)
         {
             item.Dispose();
@@ -117,17 +223,33 @@ public partial class TextLayoutArray
 
 
 
-    public void SetMaxWidth(int width)
+    public void SetMaxWidth(float widthF)
     {
-        float widthF = (float)width;
+        
+        
+        maxWidthF = widthF;
 
-        var span = new Span<WrapperTextLayout>(_array, 0, _size);
-        foreach (var wrapper in span)
+        blankLayout.MaxWidth = maxWidthF;
+
+        var span = AsUsedSpan();
+        foreach (ref var wrapper in span)
         {
-            wrapper.SetMaxWidth(widthF);
+            if(!wrapper.sharing)
+                wrapper.SetMaxWidth(maxWidthF);
         }
+        
     }
 
+    
+    public int SetHeight(int height)
+    {
+        int expand = ArraySizeChange(height);
+        LogChecker.WriteLog("__expand:" + expand);
+
+        UpdateStandardLower();
+        return expand;
+    }
+    
 
     
 
@@ -137,7 +259,7 @@ public partial class TextLayoutArray
 
     internal void Resize(int size)
     {
-        int arraySize = size + margineCapacity * 2;
+        int arraySize = Math.Max(size, 3);// + margineCapacity * 2;
         if(arraySize > _array.Length)
         {
             Grow(arraySize);
@@ -201,7 +323,7 @@ public partial class TextLayoutArray
         }
     }
 
-
+    public int stackSize => tempStack._size;
 
 
 }

@@ -21,7 +21,18 @@ public static class GlobalDirectWriteFactory
     public static IDWriteFactory_AllowSpan dwFactory_AllowSpan =
         new IDWriteFactory_AllowSpan(dwFactory.NativePointer);
 
+    public static char[] sharedCharArray = new char[' '];
+    public static Span<char> blankSpan()
+    {
+        return new Span<char>(sharedCharArray,0,1);
+    }
+
+
+
 }
+
+
+
 
 
 
