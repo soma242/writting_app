@@ -26,20 +26,21 @@ public partial class TempAllocateList<T>
 
     internal T[] _zeroArray;
 
+    internal int _isDisposed;
 
 
 
 
-    //恐らく内部versionとしてループの最中に変更が生じた場合にそこでしゅうりょうさせるための変数。lock(gate)で代用する。
+
+    //恐らく内部versionとしてループの最中に変更が生じた場合にそこで終了させるための変数。lock(gate)で代用する。
     //internal int version;
 
     //人間操作を起点として重い操作は少ないはず(少なくするためのクラス)なのでスレッド競合もそう生じないはず
     //spanで渡すことが多いはずなので外側からgateをlockできるように公開
-    public object gate { get; private set; }
+    //public object gate { get; private set; }
 
     public TempAllocateList()
     {
-        gate = new object();
 
         _items = new T[DefaultCapacity];
         _zeroArray = new T[0];
@@ -48,16 +49,19 @@ public partial class TempAllocateList<T>
 
     public TempAllocateList(int capacity)
     {
-        gate = new object();
+
+
+        _zeroArray = new T[0];
+
         if (capacity < 0)
             _items = new T[DefaultCapacity];
 
         if (capacity == 0)
-            _items = new T[0];
+            _items = _zeroArray;
+
         else
             _items = new T[capacity];
 
-        _zeroArray = new T[0];
         _tempAllocate = _zeroArray;
     }
     /*
@@ -65,6 +69,22 @@ public partial class TempAllocateList<T>
     => Array.IndexOf(_items, item, 0, _size);
     */
 
+
+    public void Dispose()
+    {
+        //スレッドセーフな重複対策
+        //第一引数の最初の値を返し、第三引数と等しければ第一引数の値を第二引数に変更する。1命令。
+        //arrayPoolへの返却は重複すると不整合を起こす
+        if (Interlocked.CompareExchange(ref _isDisposed, 1, 0) != 0)
+            return;
+
+        //_tempAllocateはArrayPoolから借りるので割り当てされていたなら返却を行う。
+        if (_allocating)
+        {
+            _allocating = false;
+            ArrayPool<T>.Shared.Return(_tempAllocate);
+        }
+    }
 
     //arrayの切り取り
     //切り取り始める位置から
@@ -194,23 +214,22 @@ public partial class TempAllocateList<T>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Add(T item)
     {
-        lock (gate)
+
+        T[] array = _items;
+        int size = _size;
+        // Following trick can reduce the range check by one
+        //複数のチェックを纏めている
+        //最適化の手法としてarrayに対する自動境界チェックが削除されるので高速化されるらしい
+        if ((uint)size < (uint)array.Length)
         {
-            T[] array = _items;
-            int size = _size;
-            // Following trick can reduce the range check by one
-            //複数のチェックを纏めている
-            //最適化の手法としてarrayに対する自動境界チェックが削除されるので高速化されるらしい
-            if ((uint)size < (uint)array.Length)
-            {
-                _size = size + 1;
-                array[size] = item;
-            }
-            else
-            {
-                AddWithResize(item);
-            }
+            _size = size + 1;
+            array[size] = item;
         }
+        else
+        {
+            AddWithResize(item);
+        }
+
 
     }
 
@@ -218,46 +237,38 @@ public partial class TempAllocateList<T>
 
     public void RemoveAt(int index)
     {
-        lock (gate)
+        if ((uint)index >= (uint)_size)
         {
-            if ((uint)index >= (uint)_size)
-            {
-                return;
-                //ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();
-            }
-            _size--;
-            if (index < _size)
-            {
-                Array.Copy(_items, index + 1, _items, index, _size - index);
-            }
-            if (RuntimeHelpers.IsReferenceOrContainsReferences<T>())
-            {
-                _items[_size] = default!;
-            }
+            return;
+            //ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();
+        }
+        _size--;
+        if (index < _size)
+        {
+            Array.Copy(_items, index + 1, _items, index, _size - index);
+        }
+        if (RuntimeHelpers.IsReferenceOrContainsReferences<T>())
+        {
+            _items[_size] = default!;
         }
     }
 
     public void AddRangeSpan(Span<T> span)
     {
-        lock (gate)
+        int length = span.Length;
+        if (length > 0)
         {
-            int length = span.Length;
-            if (length > 0)
+            //もしも(配列サイズ-現在の要素数を引いたものよりlengthがおおきければ)配列の拡大を行う
+            if (_items.Length - _size < length)
             {
-                //もしも(配列サイズ-現在の要素数を引いたものよりlengthがおおきければ)配列の拡大を行う
-                if (_items.Length - _size < length)
-                {
-                    //オーバーフローチェック。オーバーフローしていたら例外が発生する
-                    Grow(checked(_size + length));
-                }
-
-                var slice = new Span<T>(_items).Slice(Count, length);
-                //AggressiveInlining, Memmove
-                span.CopyTo(slice);
-                _size += length;
-
+                //オーバーフローチェック。オーバーフローしていたら例外が発生する
+                Grow(checked(_size + length));
             }
 
+            var slice = new Span<T>(_items).Slice(Count, length);
+            //AggressiveInlining, Memmove
+            span.CopyTo(slice);
+            _size += length;
 
         }
     }
@@ -280,32 +291,20 @@ public partial class TempAllocateList<T>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void RemoveRange(int index)
     {
-        lock (gate)
-        {
-            //struct限定のリストなので確認不要
+        //struct限定にしたのでとりあえず確認不要
 
-            _size = index + 1;
-        }
+        _size = index + 1;
     }
     public void RemoveLast()
     {
-        lock (gate)
-        {
-            //struct限定のリストなので確認不要
-
-            _size--;
-        }
+        _size--;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Clear()
     {
-        lock (gate)
-        {
-            //struct限定のリストなので確認不要
+        _size = 0;
 
-            _size = 0;
-        }
     }
 
     //内部でしか呼ばれないからlockの必要がない

@@ -1,0 +1,177 @@
+
+
+
+
+
+/////////////////整理
+
+screenに対してpieceTableDrawerを渡して描画内容を切り替える。
+pieceTableDrawerの切り替え待機の物は
+	TextLayoutArray,
+
+PieceTableをもとにPieceTableDrawerが描画を行う。
+
+ScreenIndex
+	IndexListから供給される一意のint
+	screenIndexを用いて対応するScreenSizeの変化やfontSizeの変化をMessageで送信。
+		この時、textLayoutの再生成などの重い処理を伴うため、複数の描画画面に対して処理を行いたくない。
+	screenIndex
+
+画面(textScreen, PieceTableTextBox)
+└描画画面(PieceTableDrawer, PieceTable, )
+
+PieceTableDrawer
+├PieceTable
+└TextLayoutArray
+
+
+
+
+
+////////////////問題
+
+この設計の上ではscreenIndexに対して描画画面は一対一として扱い、切り替えたタイミングでリセットをかけるほうがいいはず。
+	=>　多対多が可能なMessageシステムを活かしていない。
+一応screenIndexを利用している場面としてlayoutArrayなどの子から親へのMessageがある。
+
+リセットをかけるならscreenIndexの初期化忘れなどを考えるとinterfaceとして描画画面を渡して直接関数を起動したほうが良いのでは
+
+screenIndexの目的
+	画面の一意的な識別子。描画画面の変更などを行う際にMessageの受け取りに使用。
+
+
+描画画面の管理
+	mainの画面と複数展開可能なサブ画面にセットされている描画画面。
+	どちらにも表示されていない待機中描画画面。
+
+	piecetTableDrawerをどのように管理するか。
+		単純なlist
+		indexListを利用したDictionary
+			indexを用いて管理用のMessageを実行できるように
+
+
+
+screenSettingは現在textScreen(画面)側で作成され、描画画面に渡されている
+		
+
+
+描画画面をどうするのか
+	既存のtextEditorのように画面の一部分に開いている描画画面を保持するuiを生成。これをmain,　待機とsub(複数)に分割。
+	main側に開いておける描画画面の数には制限を設ける。その場合は代わりにできるだけ開くのを高速に(処理、操作両面から)
+	main部分に置いてある待機描画画面をmainに切り替えるかsubに打ち上げるかを操作できるように
+	subの画面は別窓として打ち上げてmain画面よりも上に表示。折り畳みできるように。
+
+描画画面タブ
+	main、待機、subの描画画面の名称を保持。
+		mainにset中の描画画面は待機と区別がわかりやすいように
+	main枠とsub枠は別に用意し、描画画面のかぶりがないように。
+	アプリを開いた時などに過去のデータから開いていた描画画面を開く。
+
+
+	共通
+		描画画面を閉じる
+		saveされているかの確認
+
+	main枠
+		sub枠への打ち上げ
+		mainの選択切り替え
+
+	sub枠
+		main待機への返還
+
+
+
+
+	UIとしての表示
+		総括から描画画面を列挙描画
+			main枠とsub枠の範囲を分けてクリックなどの操作を分岐させる。
+				実際の処理に対して渡す値を補正する。
+			textLayoutによる非改行切り取りのテスト
+				=>成功
+
+			各描画画面holderごとに必要な情報
+				textLayout(ui用),　描画画面のsetに必要な情報
+				subに打ち上げた場合はscreenにも干渉が必要。
+
+		//必要なデータを保持して自分自身だけを描画
+			id, name
+
+
+描画画面コレクション
+	Dictionary<DrawerIndex, drawer>
+		描画画面の一意indexを用いてdrawerの実管理を行う
+			描画画面の切り替えなどの処理要請を受けとって処理。
+			保持: 描画画面の実体、
+
+
+
+描画画面管理
+	UIを元にDictionaryに対してイベントを発行
+		main画面set
+		main閉じる
+		sub打ち上げ
+		sub閉じる
+		main,sub複数選択閉じる
+		main,sub順序変更
+
+		
+
+
+描画画面のset
+	方法
+		drawerのindexをもとにPubを行い、drawerからthisをかねてPubを行う。
+		drawerのindexをもとにGlobalDictionary<index, drawer>を作成、ここから(Pubを介す、参照を持つなどで)setを実行する。
+
+
+
+
+main画面
+	
+
+
+
+ToDo
+	//PieceTableDrawerに固有indexを追加
+	//なぜかscreenSettingにPieceTableが入っているので削除して健全化(多分とりあえずで入れて直すの忘れてた)
+		lineCountなどを適切に子側から読み取りたい
+			代替として暫時drawerSettingを増設。
+				drawerIndex, PieceTable(lineCount)
+				drawerIndexとscreenIndexを混同しないようにしたい
+					=> intをWrapperStructに入れて混同を防止する。
+
+	
+
+
+
+後で
+	Alignmentのinstance生成の際にintを要求しているのを雑に手当した。後で確認。
+
+
+
+
+
+
+
+
+
+///////////////////////////////////////////////////////おぼえがき
+
+
+drawerは同一ファイルの重複を許さない。
+	ファイルのpathをkeyとしたDictionaryで管理を行う。
+		valueをどうするか
+			drawer本体
+			drawerIndex
+
+caretの位置情報などをPTTBに預けておくのは役割に合致していないように感じる。専用のモジュールに隔離してdrawerに委託するべきかも。
+	caretのサイズ
+		画面のfont高さ依存。委託するなら描画画面切り替えのタイミングで確認と更新が必要。layoutArrayのためにもともと必要ではある。
+	caretの位置
+		画面のfont位置が変更された場合(=TextLayoutが再生成された場合に更新が必要。)
+	scrollY, paintLayoutOrigin
+		scrollY => layoutArrayの基準位置。描画の際には負の値としてpaintLayoutOriginを介して扱う。
+
+		描画画面が保持するべき。layoutArray内部のstandardIndexと合わせて描画画面切り替えのタイミングでlayoutArrayの再生成が生じるならstandardIndexを活かして位置を0に
+
+	caret関連の関数と変数、scrollYを移植すればそれだけで済みそう。関連する関数は基本的にdrawer側の関数を呼び出している。
+		

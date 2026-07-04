@@ -72,7 +72,7 @@ public partial class TextLayoutArray
             //UpdateStandardLower();
 
             //realLastの要素に入れられる行がまだ存在しない。
-            int remainLine = (standard_index + realLast) - (screenSetting.lineCount-1);
+            int remainLine = (standard_index + realLast) - (drawerSetting.lineCount-1);
             //LogChecker.WriteLog("_remainLine:" + remainLine);
             if (remainLine > 0)
             {

@@ -95,6 +95,16 @@ public partial class PieceTableDrawer
         return layoutArray.GetLayoutHeight(textLayoutIndex);
     }
 
+    public int GetStandardIndex()
+    {
+        return layoutArray.standard_index;
+    }
+
+    public float GetStandardLayoutHeightWithoutLast()
+    {
+        return layoutArray.GetLayoutHeightWithoutLast(0);
+    }
+
 
     public int GetFirstPiece(int lineIndex)
     {

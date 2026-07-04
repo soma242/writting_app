@@ -16,6 +16,7 @@ using System.Windows.Forms;
 using writting_app.CustomUI;
 using writting_app.DirectWrite;
 using writting_app.MessageInstance;
+using writting_app.Test;
 using static System.Net.Mime.MediaTypeNames;
 
 
@@ -148,20 +149,23 @@ public partial class Form1 : Form
 
         builder.AddMessageBroker<AligneListChanged>();
 
-
-        builder.AddMessageBroker<int, ChangeScreenFont>();
+        //screenのFontが変更された(=screenSettingからのPub)であるためScreenIndex
+        builder.AddMessageBroker<ScreenIndex, ChangeScreenFont>();
         //builder.AddMessageBroker<int, ScreenMainTextMessage>();
 
-        builder.AddMessageBroker<int, ScreenWidth>();
-        builder.AddMessageBroker<int, ScreenHeight>();
-        builder.AddMessageBroker<int, ExpandMainTexts>();
-        builder.AddMessageBroker<int, AlignCall>();
+        //Screenのサイズ変更なのでScreenIndex
+        builder.AddMessageBroker<ScreenIndex, ScreenWidth>();
+        builder.AddMessageBroker<ScreenIndex, ScreenHeight>();
 
-        builder.AddMessageBroker<int, TextLayoutHeightChange>();
-        builder.AddMessageBroker<int, ReturnScreen>();
+        builder.AddMessageBroker<ScreenIndex, ExpandMainTexts>();
+        builder.AddMessageBroker<ScreenIndex, AlignCall>();
 
+        //使われていない
+        //builder.AddMessageBroker<int, TextLayoutHeightChange>();
+        builder.AddMessageBroker<ScreenIndex, ReturnScreen>();
 
-        builder.AddMessageBroker<int, CaretControl>();
+        //送り先がTextBoxであるためScreenIndexをKeyとして用いる。
+        builder.AddMessageBroker<ScreenIndex, CaretControl>();
 
         var provider = builder.BuildServiceProvider();
         GlobalMessagePipe.SetProvider(provider);
@@ -199,8 +203,18 @@ public partial class Form1 : Form
             var flow = new AlignmentPanel(mainScreen.screenSetting, DrawKind.all);
             flow.Dock = DockStyle.Fill;
             flow.AutoScroll = true;
-            mainScreen.Panel2.Controls.Add(flow);
-            
+            //mainScreen.Panel2.Controls.Add(flow);
+
+            var testTab = new TestTabFiles();
+            testTab.Dock = DockStyle.Fill;
+            LogChecker.WriteLog("firstAdd");
+            //mainScreen.Panel2.Controls.Add(testTab);
+
+            /*
+            subScreen.Panel2.Controls.Remove(testTab);
+            LogChecker.WriteLog("thirdAdd");
+            mainScreen.Panel2.Controls.Add(testTab);
+
 
             /*
             var direct = new TestDirectWrite();
@@ -255,7 +269,8 @@ public partial class Form1 : Form
 
     private void menuStrip1_ItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-
+        LogChecker.Clear();
+        GlobalIndexList.screenIndexList.Test();
 
 
     }

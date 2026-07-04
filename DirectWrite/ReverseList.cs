@@ -7,6 +7,7 @@ using writting_app.MyPieceTable;
 
 namespace writting_app.DirectWrite;
 
+//後ろ側から順に追加していくためのリスト
 internal class ReverseList<T>
     where T : struct
 {

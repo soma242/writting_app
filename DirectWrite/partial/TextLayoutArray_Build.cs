@@ -15,14 +15,16 @@ public partial class TextLayoutArray
 
         //置き換え。
         //ArraySizeChange();
+
+        //fontのサイズと画面の高さから最大のtextLayout数を算出して配列のサイズを決定
         ArraySizeInitialize(screenSize.Height);
 
-
-                maxWidthF = (float)screenSize.Width;
+        //画面自体の幅のキャストを繰り返さないために保存。
+        maxWidthF = (float)screenSize.Width;
 
         // //最後のindex(からbuildMargineLine戻した行)
         //構築した文章の最後の行のindex
-        int lastLineIndex = screenSetting.lineCount - 1;
+        int lastLineIndex = drawerSetting.lineCount - 1;
 
         //TextLayoutに対応するLineの最初のindex
         int startIndex;
@@ -69,10 +71,7 @@ public partial class TextLayoutArray
         _array[index] = new WrapperTextLayout(blankLayout);
         //new WrapperTextLayout(screenSetting.format, new SizeF(WidthF, MaxHeight));
 
-        if (index == 0)
-        {
-            UpdateStandardLower();
-        }
+
     }
 
     //currentLine - 上端indexからindexを算出しているので、_arrayの内側にあるかは未確定
@@ -119,10 +118,7 @@ public partial class TextLayoutArray
         }
         */
 
-        if (index == 0)
-        {
-            UpdateStandardLower();
-        }
+
 
     }
 
@@ -156,10 +152,7 @@ public partial class TextLayoutArray
         }
 
 
-        if (index == 0)
-        {
-            UpdateStandardLower();
-        }
+
     }
 
     public void RebuildTextLayoutWithoutDispose(int index)
@@ -182,23 +175,22 @@ public partial class TextLayoutArray
         _array[index] = new WrapperTextLayout(blankLayout);
 
 
-        if (index == 0)
-        {
-            UpdateStandardLower();
-        }
+
     }
 
     public int ChangeFontRebuild(float widthF, int Height)
     {
 
         maxWidthF = widthF;
+
         blankLayout?.Dispose();
         var blankSpan = GlobalDirectWriteFactory.blankSpan();
         blankLayout = GlobalDirectWriteFactory.dwFactory_AllowSpan.CreateTextLayout(
             blankSpan,
             screenSetting.format,
             10f,
-            MaxHeight);
+            MaxHeight
+        );
 
 
 
@@ -225,9 +217,17 @@ public partial class TextLayoutArray
             temp.Dispose();
         }
 
-        UpdateStandardLower() ;
         return expand;
     }
+
+
+    //新しいstandardIndexに合わせてlayoutArrayを再構築する。
+    public void RebuildArrayStandardChanging()
+    {
+        //新しいstandardIndexを受け取る
+        //
+    }
+
 
     public float WrapperPushStack(Span<char> content)
     {
@@ -249,8 +249,5 @@ public partial class TextLayoutArray
 
     }
 
-    internal void UpdateStandardLower()
-    {
-        standard_lower = _array[0].GetHeight();
-    }
+
 }

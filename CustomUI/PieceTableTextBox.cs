@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Numerics;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
@@ -85,28 +86,30 @@ public partial class PieceTableTextBox : Control
     private const float wheelValue = 5.0f;
 
 
-    private float lineHeight;
+    //private float lineHeight;
 
     //現在のスクロール位置
     //基準行が変わるごとに更新されてる
     private float scrollY;
-        /*
+
+    private float paintLayoutsOrigin
     {
-        get;
-        set
-        {
-            LogChecker.WriteLog("set_scrollY: " + value);
-            field = value;
-        } 
+        get { return -1f * scrollY; }
     }
-        */
+    /*
+{
+    get;
+    set
+    {
+        LogChecker.WriteLog("set_scrollY: " + value);
+        field = value;
+    } 
+}
+    */
 
     //スクロールによる移動量
-    private float scrollSize;
+    //private float scrollSize;
 
-    //TextLayoutの描画開始位置
-    //scroll位置 - 仮想化要素
-    private float paintLayoutsOrigin;
 
     //スクロールの下部分のマージン
     private const float marginSize = 400f;
@@ -164,11 +167,17 @@ public partial class PieceTableTextBox : Control
     //点滅する操作位置示すやつ
     private System.Windows.Forms.Timer caretTimer;
     private bool caretVisible = true;
+    //paintで実際に使用する
     private Rect caretRect;
 
     private bool caretControl = false;
 
     private const float caretWidth = 2f;
+
+    private bool caretInner;
+
+    private float heightF;
+
 
 
     private ScreenSetting screenSetting;
@@ -184,6 +193,10 @@ public partial class PieceTableTextBox : Control
     {
         //Width = 500; Height= 500;
 
+        //test
+        //scrollY = 50;
+
+
         this.ImeMode = ImeMode.On;
 
         SetStyle(ControlStyles.Selectable | ControlStyles.UserMouse | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
@@ -196,11 +209,14 @@ public partial class PieceTableTextBox : Control
         caretTimer = new System.Windows.Forms.Timer { Interval = 500 };
         caretTimer.Tick += (s, e) => { caretVisible = !caretVisible; Invalidate(); };
 
-        caretRect = new Rect(4, 4, caretWidth, 20);
 
         //test
         this.screenSetting = screenSetting;
 
+        LogChecker.WriteLog("fontHeightF: " + screenSetting.halfFontHeightF);
+        caretRect = new Rect(4, 4, caretWidth, screenSetting.halfFontHeightF);
+
+        caretInner = true;
 
 
         renderData = new DirectRender();
@@ -214,29 +230,21 @@ public partial class PieceTableTextBox : Control
 
             drawer.SetRenderData(renderData);
 
+            //初期化なので後で変更。
             drawer.BuildTextLayouts(this.Size);
 
             float layoutOrigin = drawer.GetCurrentLayoutOrigin();
             UpdateLayoutOriginPosition(layoutOrigin);
 
+            ReflectionCaretRect_Origin();
 
-            //ここに入れないと上のdrawer.GetCurrentLayoutOrigin();からpubを受け取ってしまい、生成時にcaretだけ稼働してしまう
-            disposableCaretControl?.Dispose();
-            disposableCaretControl = GlobalMessagePipe.GetSubscriber<int, CaretControl>().Subscribe(screenSetting.screenIndex, get =>
-            {
-                //LogChecker.WriteLog("calledCaretControl");
-                if (get.on)
-                {
-                    SetCaret();
-                }
-                else
-                {
-                    ResetCaret();
-                }
-            });
+
+
+
+            SubscriberSubscribe();
+
         };
 
-        SubscriberSubscribe();
 
     }
 
@@ -254,18 +262,25 @@ public partial class PieceTableTextBox : Control
 
     private void SubscriberSubscribe()
     {
-        disposableChangeFont = GlobalMessagePipe.GetSubscriber<int, ChangeScreenFont>().Subscribe(screenSetting.screenIndex, get =>
+        disposableChangeFont?.Dispose();
+        disposableChangeFont = GlobalMessagePipe.GetSubscriber<ScreenIndex, ChangeScreenFont>().Subscribe(screenSetting.screenIndex, get =>
         {
             //CalculateLineCount();
             drawer.ChangeFont((float)this.Width, this.Height);
+
             caretRect = new Rect(caretRect.X, caretRect.Y, caretWidth, screenSetting.fontSetting.fontSize);
             float layoutOrigin = drawer.GetCurrentLayoutOrigin();
             UpdateLayoutOriginPosition(layoutOrigin);
             UpdateLayoutInnerPosition(drawer.GetInnerPoint());
 
+            //反映
+            ReflectionCaretRect_Inner();
+
             Invalidate();
         });
-        disposableWidthChange = GlobalMessagePipe.GetSubscriber<int, ScreenWidth>().Subscribe(screenSetting.screenIndex, get =>
+
+        disposableWidthChange?.Dispose();
+        disposableWidthChange = GlobalMessagePipe.GetSubscriber<ScreenIndex, ScreenWidth>().Subscribe(screenSetting.screenIndex, get =>
         {
             _renderTarget.Resize(new SizeI(ClientSize.Width, ClientSize.Height));
 
@@ -274,13 +289,17 @@ public partial class PieceTableTextBox : Control
             //CalculateLineCount();
 
             UpdateLayoutInnerPosition(drawer.GetInnerPoint());
+            ReflectionCaretRect_Inner();
 
         });
 
-        disposableHeightChange = GlobalMessagePipe.GetSubscriber<int, ScreenHeight>().Subscribe(screenSetting.screenIndex, get =>
+        disposableHeightChange?.Dispose();
+        //TextBoxの親の縦のサイズ変更に反応。
+        disposableHeightChange = GlobalMessagePipe.GetSubscriber<ScreenIndex, ScreenHeight>().Subscribe(screenSetting.screenIndex, get =>
         {
             _renderTarget.Resize(new SizeI(ClientSize.Width, ClientSize.Height));
 
+            heightF = (float)ClientSize.Height;
 
             drawer.SetHeight(ClientSize.Height);
             Invalidate();
@@ -336,6 +355,7 @@ public partial class PieceTableTextBox : Control
 
         drawer.Paint(paintLayoutsOrigin);
 
+        //未確定文字があるときのみ描画を行う。
         if (conversions.Count > 0)
         {
 
@@ -360,6 +380,7 @@ public partial class PieceTableTextBox : Control
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
+        return;
         // ここで上書きしないとかなりちらつく
     }
 
@@ -443,6 +464,9 @@ public partial class PieceTableTextBox : Control
             //text = System.Text.Encoding.Unicode.GetString(composition, 0, resLen);
             Vector2 point = drawer.AddChar(charSpan);
             UpdateLayoutInnerPosition(point);
+            //反映
+            ReflectionCaretRect_Inner();
+
             //LogChecker.WriteLog(charSpan.ToString());
 
             ArrayPool<byte>.Shared.Return(composition);
@@ -476,6 +500,8 @@ public partial class PieceTableTextBox : Control
                 float layoutOrigin = drawer.GetCurrentLayoutOrigin();
                 UpdateLayoutOriginPosition(layoutOrigin);
                 UpdateLayoutInnerPosition(new Vector2(0f, 0f));
+                //反映
+                ReflectionCaretRect_Inner();
                 break;
             //バックスペース
             case '\b':
@@ -488,32 +514,18 @@ public partial class PieceTableTextBox : Control
 
 
 
-    //caretが属するLayoutの基準位置
-    private void UpdateLayoutOriginPosition(float layoutOrigin)
-    {
-        caretPos_LayoutOrigin = layoutOrigin;
-        caretPos.Y = caretPos_LayoutOrigin + caretPos_LayoutInner.Y + paintLayoutsOrigin;
-        caretRect.Y = caretPos.Y + caretOffset;
-    }
 
-    //caretのLayout内での位置
-    private void UpdateLayoutInnerPosition(Vector2 layoutInner)
-    {
-        caretPos_LayoutInner = layoutInner;
-        caretPos.Y = caretPos_LayoutOrigin + caretPos_LayoutInner.Y + paintLayoutsOrigin;
-        caretPos.X = caretPos_LayoutInner.X + caretOffset;
-        caretRect.X = caretPos.X;
-        caretRect.Y = caretPos.Y + caretOffset;
-    }
+
+
 
     private void ScrollPosition(bool upWheel)
     {
         //scrollY、virtualSumHeightは正の値であり、0-最大までのscrollYで描画位置を規定する場合、逆方向になってしまうので、大きい値となるscrollYで引いている
-        paintLayoutsOrigin = drawer.virtualSumHeight - scrollY;
+        //paintLayoutsOrigin = drawer.virtualSumHeight - scrollY;
 
-        //LogChecker.Clear();
-        //LogChecker.WriteLog("bool:" + upWheel + ", ");
-        //LogChecker.WriteLog(paintLayoutsOrigin.ToString());
+        LogChecker.Clear();
+        LogChecker.WriteLog("bool:" + upWheel + ", ");
+        LogChecker.WriteLog(paintLayoutsOrigin.ToString());
 
         if (upWheel)
         {
@@ -521,7 +533,7 @@ public partial class PieceTableTextBox : Control
             {
                 scrollY += offset;
                 //内部でlock
-                paintLayoutsOrigin = drawer.virtualSumHeight - scrollY;
+                //paintLayoutsOrigin = drawer.virtualSumHeight - scrollY;
             }
         }
         else
@@ -531,7 +543,7 @@ public partial class PieceTableTextBox : Control
                 //LogChecker.WriteLog("_offset:" + offset);
                 scrollY -= offset;
                 //内部でlock
-                paintLayoutsOrigin = drawer.virtualSumHeight - scrollY;
+                //paintLayoutsOrigin = drawer.virtualSumHeight - scrollY;
             }
 
         }
@@ -544,37 +556,14 @@ public partial class PieceTableTextBox : Control
 
         //
         UpdateLayoutOriginPosition(drawer.GetCurrentLayoutOrigin());
+
+        ReflectionCaretRect_Origin();
+
         Invalidate();
     }
 
 
-    private void SetCaret()
-    {
-        if (caretControl)
-        {
-            return;
-        }
-        else
-        {
-            caretControl = true;
-            caretTimer.Start();
-        }
-    }
 
-    private void ResetCaret()
-    {
-        if (caretControl)
-        {
-            caretControl = false;
-            caretVisible = false;
-            caretTimer.Stop();
-            Invalidate();
-        }
-        else
-        {
-            return;
-        }
-    }
 
     private bool HandleKey(Keys key)
     {
@@ -583,23 +572,57 @@ public partial class PieceTableTextBox : Control
         switch (key)
         {
             case Keys.Up:
+                int currentStandard = drawer.GetStandardIndex();
                 if (drawer.UpKey(out bool lineMoveUp))
                 {
                     //行内での行移動か行間移動が実行された。論理位置は既に更新済み
                     //Layoutの移動なども既に行っている。
 
+                    //layoutArray基準でのlayoutの位置
+                    float layoutOrigin = drawer.GetCurrentLayoutOrigin();
+                    //layout内部での位置
+                    Vector2 pointUp = drawer.GetInnerPoint();
+
+
                     if (lineMoveUp)
                     {
-                        //行間移動が実行された
-                        float offset = drawer.GetCurrentLayoutHeight();
-                        scrollY -= offset;
-                        float layoutOrigin = drawer.GetCurrentLayoutOrigin();
+                        //行間移動が実行された場合
+
                         UpdateLayoutOriginPosition(layoutOrigin);
+
+                        if(currentStandard != drawer.GetStandardIndex())
+                        {
+                            //基準行が変化していたなら
+
+                            float offset = drawer.GetStandardLayoutHeightWithoutLast();
+                            scrollY = offset;
+                        }
+                    }
+                    else
+                    {
+                        //論理行内部での行移動
+                        if (layoutOrigin + pointUp.Y + paintLayoutsOrigin < 0 )
+                        {
+                            //移動後の選択位置が
+                            //論理行内での行移動を行って、かつ移動後の位置が画面内に表示されていない場合の移動。
+                            //  paintLayoutsOrigin  =>  描画画面内のlayoutArrayの描画開始基準位置
+                            //  layoutOrigin + pointUp.Y + paintLayoutsOrigin   =>  選択位置の描画画面基準での位置
+
+                            //LogChecker.WriteLog($"___layoutOrigin: {layoutOrigin}, pointUpY: {pointUp.Y}, paintLayoutsOrigin: {paintLayoutsOrigin}");
+
+                            // 以前の選択位置のyから移動後の選択位置のyを減算
+                            float lineHeight = caretPos_LayoutInner.Y - pointUp.Y;
+                            scrollY -= lineHeight;
+
+                        }
                     }
 
 
-                    Vector2 pointUp = drawer.GetInnerPoint();
+                    //Layout内部位置
                     UpdateLayoutInnerPosition(pointUp);
+
+                    //反映
+                    ReflectionCaretRect_Inner();
 
                     caretVisible = false;
                     Invalidate();
@@ -615,14 +638,18 @@ public partial class PieceTableTextBox : Control
                     if (lineMoveDown)
                     {
                         //行間移動が実行された
+                        //
                         float offset = drawer.GetCurrentLayoutHeight();
-                        scrollY += offset;
+                        //scrollY += offset;
                         float layoutOrigin = drawer.GetCurrentLayoutOrigin();
                         UpdateLayoutOriginPosition(layoutOrigin);
                     }
 
                     Vector2 pointDown = drawer.GetInnerPoint();
                     UpdateLayoutInnerPosition(pointDown);
+
+                    //反映
+                    ReflectionCaretRect_Inner();
 
                     caretVisible = false;
                     Invalidate();
@@ -648,6 +675,9 @@ public partial class PieceTableTextBox : Control
                 Vector2 pointRight = drawer.GetInnerPoint();
                 UpdateLayoutInnerPosition(pointRight);
 
+                //反映
+                ReflectionCaretRect_Inner();
+
                 caretVisible = false;
                 Invalidate();
                 return true;
@@ -655,26 +685,70 @@ public partial class PieceTableTextBox : Control
             case Keys.Left:
                 LogChecker.WriteLog("_leftKey");
 
+                bool lineMove = true;
+
+                //論理行の移動を行ったかどうか
+                //  移動実行時は選択位置の移動のみを行う
                 if (drawer.LeftKey())
                 {
+                    //行の移動を行った
 
                     if (drawer.CheckUpLayout())
                     {
+                        //もともとの行が基準行だった
+
+                        //layoutArrayの更新を行う
                         float offset = drawer.UpdateUpLayout();
                         //scrollY -= offset;
                         //paintLayoutsOrigin = drawer.virtualSumHeight - scrollY;
 
-                        scrollY = (-1f * paintLayoutsOrigin);
-                    }
+                        //新たに生成されたlayoutの最後の行を除いた高さをscrollYに代入
+                        scrollY = offset;
+                    } 
 
+                    //caretのための処理
+                    //layoutArray基準での現在行の位置
                     float layoutOrigin = drawer.GetCurrentLayoutOrigin();
                     UpdateLayoutOriginPosition(layoutOrigin);
 
 
                 }
+                else
+                {
+                    lineMove = false;
+                }
+
+
                 //ここは操作位置が一番最初のとき以外は通る
+                //内部でcurrentLineを使用しているのでLeftKey()より先に動かせない。
                 Vector2 point = drawer.GetInnerPoint();
+
+                if (!lineMove)
+                {
+                    //行移動を実行していない。
+
+                    float layoutOrigin = drawer.GetCurrentLayoutOrigin();
+
+
+                    if (layoutOrigin + point.Y + paintLayoutsOrigin < 0)
+                    {
+                        //移動後の選択位置が
+                        //論理行内での行移動を行って、移動後の位置が画面内に表示されていない場合の移動。
+
+                        // point => layout内での現在位置
+                        // 
+                        float lineHeight = caretPos_LayoutInner.Y - point.Y;
+                        scrollY -= lineHeight;
+
+                    }
+                }
+
+
+
                 UpdateLayoutInnerPosition(point);
+
+                //反映
+                ReflectionCaretRect_Inner();
 
                 caretVisible = false;
                 Invalidate();
@@ -684,9 +758,9 @@ public partial class PieceTableTextBox : Control
             case Keys.Back:
 
                 return true;
-            case Keys.Delete:
+            //case Keys.Delete:
 
-                return true;
+              //  return true;
         }
 
         return false;
@@ -700,13 +774,27 @@ public partial class PieceTableTextBox : Control
                 if (!drawer.CheckRangeSelecting())
                     return;
                 LogChecker.WriteLog("Copy");
-                drawer.CopyRange();
+                drawer.CopyRangeAsync();
                 return;
             case Keys.X:
                 if (!drawer.CheckRangeSelecting())
                     return;
                 LogChecker.WriteLog("Copy");
                 drawer.CopyRangeAndDelete();
+
+                //caret位置の変更
+                float layoutOrigin_xKey = drawer.GetCurrentLayoutOrigin();
+                UpdateLayoutOriginPosition(layoutOrigin_xKey);
+                Vector2 point_xKey = drawer.GetInnerPoint();
+                UpdateLayoutInnerPosition(point_xKey);
+
+                //反映
+                ReflectionCaretRect_Inner();
+
+                caretVisible = false;
+                Invalidate();
+
+
                 return;
             case Keys.V:
                 if (drawer.PasteFromClipboard(out bool lineBreak))
@@ -720,9 +808,16 @@ public partial class PieceTableTextBox : Control
                     Vector2 point = drawer.GetInnerPoint();
                     UpdateLayoutInnerPosition(point);
 
+                    ReflectionCaretRect_Inner();
+
                     Invalidate();
                 }
 
+
+                return;
+
+            case Keys.S:
+                SaveTextRequest();
 
                 return;
         }
@@ -742,13 +837,21 @@ public partial class PieceTableTextBox : Control
         }
         */
     }
+
+    private void SaveTextRequest()
+    {
+        //操作を不可能にする
+        //saveを実行。
+    }
+
+
 }
 
 
 public class DirectRender 
 {
     public ID2D1HwndRenderTarget? renderTarget;
-    //RenderTargetから生成しているので寿命を合わせる
+    // 以下はRenderTargetから生成しているので寿命を合わせる
     public ID2D1SolidColorBrush? brush;
     public ID2D1SolidColorBrush? backBrush;
     public ID2D1SolidColorBrush? selectBackBrush;

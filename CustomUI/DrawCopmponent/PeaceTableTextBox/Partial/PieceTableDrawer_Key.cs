@@ -33,7 +33,7 @@ public partial class PieceTableDrawer
             //ここでDIsposeしない
             layoutArray.RebuildTextLayoutWithoutDispose(0, content);
 
-            return layoutArray.GetLayoutHeight(0);
+            return layoutArray.GetLayoutHeightWithoutLast(0);
         }
 
 
@@ -200,6 +200,7 @@ public partial class PieceTableDrawer
         //移動前の行n内における現在位置をVector2で取得
         int preLayoutIndex = currentLine - layoutArray.GetUpperLineIndex();
 
+        //現在のlayout内部での移動であるかの確認などに使用する。
         IDWriteTextLayout preLayout;
         //後でcharIndexの最大値として使用する。
         int preLength;

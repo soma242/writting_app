@@ -63,7 +63,7 @@ internal class FastQueue<T>
         //配列要素を「既定値（デフォルト値）」に戻す
         array[head] = default!;
 
-        //最初に入った要素の番号を次に進める
+        //先頭を次に進める
         MoveNext(ref this.head);
         size--;
         return removed;
@@ -101,6 +101,10 @@ internal class FastQueue<T>
             tmp = 0;
         }
         index = tmp;
+    }
+
+    public Span<T> ReturnSpan(){
+        return array.AsSpan();
     }
 
     void ThrowForEmptyQueue()

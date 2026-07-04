@@ -17,7 +17,7 @@ public partial class PieceTableDrawer
             selectRange.SetStartPoint(new SelectPoint(currentLine, charIndex));
         }
 
-        var span = layoutArray.AsUsedSpan();
+        var layoutSpan = layoutArray.AsUsedSpan();
 
         int count = 0;
 
@@ -30,8 +30,11 @@ public partial class PieceTableDrawer
 
         bool succes = false;
 
-        foreach (ref var item in span)
+        //LayoutArrayのspanでforeach
+        foreach (ref var item in layoutSpan)
         {
+            //layout自体の高さを獲得
+            //AsUsedで獲得したspanなので一番上から順に
             float temp = item.GetHeight();
             if (temp > layoutY)
             {

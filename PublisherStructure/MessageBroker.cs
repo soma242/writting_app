@@ -17,6 +17,8 @@ namespace PublishStructure;
 //実際にSubPubを仲介するインスタンス
 public class MessageBroker<TMessage> : IPublisher<TMessage>, ISubscriber<TMessage>
 {
+
+    //
     readonly MessageBrokerCore<TMessage> core;
     //readonly FilterAttachedMessageHandlerFactory handlerFactory;
 
@@ -59,6 +61,9 @@ public class MessageBroker<TMessage> : IPublisher<TMessage>, ISubscriber<TMessag
 
 }
 
+
+//　handlers(fleeList)にSubscribeExtentionを通してActionをラップしているAnonymousMessageHandlerを受け取る。 (subscribe)
+//  handlersに登録されたAnonymousMessageHandlerを通して内部のActionを呼び出す。(publish)
 public class MessageBrokerCore<TMessage> : IDisposable
 {
     readonly FreeList<IMessageHandler<TMessage>> handlers;
@@ -81,10 +86,15 @@ public class MessageBrokerCore<TMessage> : IDisposable
         //handlers => FreeList<IMessageHandler<TMessage>>
         //GetValuesでTMessageの配列を返してもらっている。
         var array = handlers.GetValues();
+
+        // 配列長を愚直に回している。まだ何も入っていない場合やDisposeされてnullを代入されている場所も回しているはず
+        // テストしてみないとわからないが、disposeするデータを最後尾と入れ替えてからnull代入などで効率化できそうに感じる。
+        // 内部のActionの処理時間が支配的になると考えると問題にならないと判断したのかも
         for (int i = 0; i < array.Length; i++)
         {
             //interface IMessageHandler<T>で定義されている
-            //?ここで呼ばれているの(arrayの型)はAnonymousMessageHandler
+            //ここで呼ばれているの(arrayの型)はAnonymousMessageHandler
+            //Handle() => Action.Invoke()を内部で行っている。
             array[i]?.Handle(message);
         }
     }

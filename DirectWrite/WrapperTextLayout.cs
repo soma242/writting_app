@@ -17,7 +17,8 @@ namespace writting_app.DirectWrite;
 
 //頻繁に生成して削除するのでwrapperにstructを採用。
 
-//structなので複数の位置からDisposeしてしまうと問題が起きる(コピーなのでdisposingとか関係ない)
+//structなので複数の位置からDisposeしてしまうと問題が起きる
+//  =>　内部実装確認したらIsDisposedのチェックしてるので大丈夫かも
 //調整などで触る場合は留意すること
 
 //内部に参照型を含んでいることから8の倍数byteに揃えられる。 intとbool合わせているので追加による変化はないはず
@@ -32,6 +33,7 @@ public readonly struct WrapperTextLayout
     public readonly char[] textInstance;
     public readonly int textLength;
 
+    //使いまわしするTextLayout(空白行)であるかどうか
     public readonly bool sharing;
 
     /*
@@ -153,11 +155,14 @@ public readonly struct WrapperTextLayout
 
     public void Dispose()
     {
+        //これだとつかわれてないsharingが残り続ける
+        /*
         if (sharing)
         {
             //layoutInstance = null;
             return;
         }
+        */
 
         //test
         var span = GetSpan();
@@ -178,6 +183,14 @@ public readonly struct WrapperTextLayout
         var metrics = layoutInstance.Metrics;
         return metrics.Height;
 
+    }
+
+    public float GetHeightWithoutLast()
+    {
+        float height = layoutInstance.Metrics.Height;
+        var lineMetrics = layoutInstance.LineMetrics;
+        float lastHeight = lineMetrics[lineMetrics.Length - 1].Height;
+        return height - lastHeight;
     }
 
     public int GetCharCount()

@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Vortice.DirectWrite;
+using writting_app.CustomUI;
 using writting_app.CustomUI.PeaceTableTextBox;
 using writting_app.MessageInstance;
 
@@ -12,18 +13,6 @@ namespace writting_app.DirectWrite;
 
 public partial class TextLayoutArray 
 {
-    //描写するTextLayoutの位置を獲得するため(仮想化した行の数を獲得するために使う)に使う。
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int GetVirtualCount()
-    {
-        //realStartUsingの場合は、切り取るspanがrealStartから開始する => realStartの位置の要素は最初の行となるので、仮想化分の行は計算しなくてよい      
-
-
-
-        //基準indexからmargineCapacity分引いたものが実際の上端index(行)になる
-        // => 0から上端indexの一つ上の要素までの個数と等しいはず
-        return standard_index;
-    }
 
 
     //上端index(行)の獲得
@@ -40,6 +29,7 @@ public partial class TextLayoutArray
     
 
 
+    /*
     public void GetLineIndex(float yPos)
     {
         //realStartを使っている場合 => virtualPartはマイナス。
@@ -63,6 +53,7 @@ public partial class TextLayoutArray
 
         }
     }
+    */
 
 
 
@@ -108,6 +99,15 @@ public partial class TextLayoutArray
         return _array[index].GetHeight();
     }
 
+    //最後の行を除いたlayout全体の高さ
+    public float GetLayoutHeightWithoutLast(int index)
+    {
+        if ((uint)index > (uint)(realLast))
+            return 0f;
+
+        return _array[index].GetHeightWithoutLast();
+    }
+
     public int GetCharCount(int index)
     {
         if ((uint)index > (uint)realLast)
@@ -121,11 +121,12 @@ public partial class TextLayoutArray
 
     }
 
-    //操作位置のLayoutOriginを獲得している。
+    //操作位置のLayoutOrigin(位置)を獲得している。
     public float GetControlLayoutOrigin(int index)
     {
-        var pub = GlobalMessagePipe.GetPublisher<int, CaretControl>();
+        var pub = GlobalMessagePipe.GetPublisher<ScreenIndex, CaretControl>();
 
+        //渡されたindex(行)がlayoutArrayの範囲外ならCaretを消す。
         if ((uint)index > (uint)realLast)
         {
             //LogChecker.WriteLog("controlOff");
@@ -200,6 +201,17 @@ public partial class TextLayoutArray
         return _size;
     }
 
+    //渡されたpieceTableの論理行をもとにその行がlayoutArray内部に存在するかを確認。
+    public bool GetBoolContain(int index)
+    {
+        //受け取った論理行をlayoutArray内部の基準行を使って補正
+        int check = index - standard_index;
+
+        //補正された後ならcheckIndexで処理していい。
+        return CheckIndex(check);
+
+    }
+
 
     public IDWriteTextLayout GetTextLayout(int index)
     {
@@ -248,7 +260,7 @@ public partial class TextLayoutArray
     {
         correctRange = default;
 
-        int lastIndex = (screenSetting.lineCount - 1) - standard_index;
+        int lastIndex = (drawerSetting.lineCount - 1) - standard_index;
         if(lastIndex < realLast)
         {
             //必要なら配列の範囲縮小とDispose

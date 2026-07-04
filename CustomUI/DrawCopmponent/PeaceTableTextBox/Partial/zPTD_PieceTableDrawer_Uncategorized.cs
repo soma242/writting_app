@@ -9,22 +9,58 @@ public partial class PieceTableDrawer
 {
     //PieceTableTextBoxから呼び出し
 
+    //操作の実行時画面内に操作位置がない場合に呼び出されて、操作位置をもとに描画範囲を再設定する。
+    // => 判定をしてから呼び出される。
+
+    // textbox内部での論理y及びlayoutArray内部のデータ変更を実行する。
     public void DrawRangeOffset()
     {
-        //drawer.currentLineで現在の選択行を取得
-
+        //drawer.currentLineで現在の選択行を取得している
         int rangeStartIndex = GetControlLineIndex();
 
         //  standardIndexと確認して、同一なら (standardIndexが操作行である。) ばLayoutの変更はせずに位置だけ変える。
 
+        //　=> layout内(実際に表示されている)とdrawer内(現在の選択行)を比較
+
+        if(rangeStartIndex == layoutArray.standard_index)
+        {
+            //選択行が
+            //layoutarrayの基準行と同一
+
+            //位置の調整のみで済む
+            //innerYを返して終了
+            //layoutArrayには触れない
+
+            //drawer.selectingを確認して現在の行内での選択位置がpiece基準か文字数基準かを確認し、layout内部での位置を取得。
+            //  => drawer.GetInnerPointでやりたいことできるので流用。しいて言えば必要なのはfloatなのでちょい余分。内部実装的にはあまり意味ないはずだけど暇あれば整合性確認してy位置のみ取得するoverloadを作ってもいい
+            float innerY = GetInnerPoint().Y;
+
+
+
+        }
+        else if (layoutArray.GetBoolContain(rangeStartIndex))
+        {
+            //layoutarray内のデータに含まれている
+            //基準行ではない(else前で処理している。)
+
+            //基準行を選択行に切り替えて位置の調整。
+
+        }
+        else
+        {
+            //選択行がlayoutArray内にない場合
+
+
+
+        }
 
 
 
 
-        //drawer.selectingを確認して現在の行内での選択位置がpiece基準か文字数基準かを確認
-        //  => drawer.GetInnerPointでやりたいことできるので流用。しいて言えば必要なのはfloatなのでちょい余分。あまり意味ないはずだけど暇あれば整合性確認してy位置のみ取得するoverloadを作ってもいい
 
-        float innerY = GetInnerPoint().Y;
+
+
+
 
 
 

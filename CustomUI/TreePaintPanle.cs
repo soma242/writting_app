@@ -58,11 +58,11 @@ public class TreePaintPanel : Panel, IAlignable
             case DrawKind.mainText:
                 painter = new DrawMainTextTree(alignData);
 
-                var sub = GlobalMessagePipe.GetSubscriber<int, ExpandMainTexts>();
+                var sub = GlobalMessagePipe.GetSubscriber<ScreenIndex, ExpandMainTexts>();
                 disposableExpand = sub.Subscribe(alignData.screenIndex, get =>
                 {
                     ChangeDrawing();
-                    var pub = GlobalMessagePipe.GetPublisher<int, AlignCall>();
+                    var pub = GlobalMessagePipe.GetPublisher<ScreenIndex, AlignCall>();
                     pub.Publish(alignData.screenIndex, new AlignCall());
                     //this.Refresh();
                 });

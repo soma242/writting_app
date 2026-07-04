@@ -6,7 +6,7 @@ using System.Text;
 using Vortice.Direct2D1.Effects;
 using Vortice.DirectWrite;
 using writting_app.CustomUI;
-
+using writting_app.CustomUI.PeaceTableTextBox;
 using writting_app.MyPieceTable;
 
 
@@ -42,16 +42,28 @@ public partial class TextLayoutArray
     public object gate = new object();
 
     private ScreenSetting screenSetting;
+    private DrawerSetting drawerSetting;
 
     /// <summary>
     /// 基準位置
     /// </summary>
-    // 基準となるTextLayoutの上端位置と下端位置
+    // 基準となるTextLayoutの下端位置
     //　画面に移る一番上の要素なので画面上端と比較する
     //（TextLayout内での位置）
 
     //public float standard_upper;
-    public float standard_lower;
+    public float standard_lower
+    {
+        get
+        {
+            //基準要素の高さを返す。
+            if(_size == 0)
+            {
+                return 0f;
+            }
+            return _array[0].GetHeight();
+        }
+    }
 
     //基準の行番号(listData内のindex)
     public int standard_index;
@@ -73,10 +85,11 @@ public partial class TextLayoutArray
 
     //private const int buildMargineLine = 3;
 
-    public TextLayoutArray(int capacity, ScreenSetting screenSetting)
+    public TextLayoutArray(int capacity, ScreenSetting screenSetting, DrawerSetting drawerSetting)
     {
         _array = new WrapperTextLayout[capacity];
         this.screenSetting = screenSetting;
+        this.drawerSetting = drawerSetting;
 
         tempStack = new ReverseList<WrapperTextLayout>(8);
 
@@ -92,7 +105,7 @@ public partial class TextLayoutArray
     //配列の_sizeを初期化する。
     public void ArraySizeInitialize(int screenHeight)
     {
-        int height = screenSetting.fontHeight;
+        int height = screenSetting.halfFontHeight;
 
         int count = screenHeight / height;
 
@@ -106,7 +119,7 @@ public partial class TextLayoutArray
     {
         int pastSize = _size;
 
-        int height = screenSetting.fontHeight;
+        int height = screenSetting.halfFontHeight;
 
         int count = screenHeight / height;
 
@@ -133,8 +146,8 @@ public partial class TextLayoutArray
 
                 //realLastの一つ後ろのindexを含む個数。
 
-                int lastLine = screenSetting.lineCount　- (standard_index + realLast + 1);
-                LogChecker.Clear();
+                int lastLine = drawerSetting.lineCount　- (standard_index + realLast + 1);
+                //LogChecker.Clear();
                 LogChecker.WriteLog("lastLine" + lastLine);
                 LogChecker.WriteLog("expandValue" + (_size - (realLast + 1)));
 
@@ -150,7 +163,7 @@ public partial class TextLayoutArray
             }
             else
             {
-                LogChecker.Clear();
+                //LogChecker.Clear();
                 LogChecker.WriteLog("_expand and notRebuild");
                 LogChecker.WriteLog("_realLast:" + realLast + "_pastSize" + pastSize);
 
@@ -246,7 +259,6 @@ public partial class TextLayoutArray
         int expand = ArraySizeChange(height);
         LogChecker.WriteLog("__expand:" + expand);
 
-        UpdateStandardLower();
         return expand;
     }
     

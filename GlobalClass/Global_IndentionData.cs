@@ -11,17 +11,7 @@ public static class Global_IndentionData
     {
         get
         {
-            switch (instance.type)
-            {
-                // \n
-                case IndentionType.LineFeed:
-                    return IndentionContent.AsSpan<char>(0,1);
-                case IndentionType.CarriageReturn:
-                    return IndentionContent.AsSpan<char>(1,1);
-                case IndentionType.LineFeed_CarriageReturn:
-                    return IndentionContent.AsSpan<char>(0,2);
 
-            }
             return IndentionContent.AsSpan<char>(0, 1);
 
         }
@@ -30,11 +20,24 @@ public static class Global_IndentionData
     public static string indention_LineFeed_CarriageReturn = "\n\r";
 
 
-    internal static IndentionTypeHolder instance = new IndentionTypeHolder(IndentionType.LineFeed);
 
-    public static void SetIndentionType(IndentionType type)
+
+    public static Span<char> SelectableIndentionSpan(IndentionType type)
     {
-        instance.type = type;
+        switch (type)
+        {
+            // \n
+            case IndentionType.LineFeed:
+                return IndentionContent.AsSpan<char>(0, 1);
+            case IndentionType.CarriageReturn:
+                return IndentionContent.AsSpan<char>(1, 1);
+            case IndentionType.LineFeed_CarriageReturn:
+                return IndentionContent.AsSpan<char>(0, 2);
+            default:
+                return IndentionContent.AsSpan<char>(0, 1);
+
+
+        }
     }
 
 
@@ -43,14 +46,7 @@ public static class Global_IndentionData
 
 }
 
-public class IndentionTypeHolder
-{
-    public IndentionType type;
-    public IndentionTypeHolder(IndentionType type)
-    {
-        this.type = type;
-    }
-}
+
 
 
 public enum IndentionType

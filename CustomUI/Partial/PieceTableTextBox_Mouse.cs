@@ -42,6 +42,9 @@ public partial class PieceTableTextBox
             Vector2 newPoint = drawer.GetInnerPoint();
             UpdateLayoutInnerPosition(newPoint);
 
+            //反映
+            ReflectionCaretRect_Inner();
+
             caretVisible = false;
             Invalidate();
         }
@@ -71,6 +74,9 @@ public partial class PieceTableTextBox
             Vector2 newPoint = drawer.GetInnerPoint();
             UpdateLayoutInnerPosition(newPoint);
 
+            //反映
+            ReflectionCaretRect_Inner();
+
             caretVisible = true;
             Invalidate();
 
@@ -96,7 +102,7 @@ public partial class PieceTableTextBox
         }
         */
 
-        //現在のマウス位置を取得して変換
+        //現在のマウス位置を取得してlayoutArray基準に変換
         Vector2 mousePos = new Vector2(e.X / GlobalUseful.dpiScaleX, (e.Y / GlobalUseful.dpiScaleY) - paintLayoutsOrigin);
         drawer.MouseMoveSelect(mousePos);
 

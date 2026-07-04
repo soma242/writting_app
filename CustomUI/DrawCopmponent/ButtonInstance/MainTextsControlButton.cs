@@ -13,7 +13,7 @@ public class MainTextsControlButton : IButtonInstance
 {
     private readonly int ratioString = 8;
 
-    private int indexKey;
+    private ScreenIndex indexKey;
     private AlignmentData alignData;
 
     private Size buttonSize;
@@ -22,7 +22,7 @@ public class MainTextsControlButton : IButtonInstance
     //文字数制限
     private int limitString;
 
-    public MainTextsControlButton(int indexKey, AlignmentData alignData) 
+    public MainTextsControlButton(ScreenIndex indexKey, AlignmentData alignData) 
     {
         this.indexKey = indexKey;
         this.alignData = alignData;
@@ -73,7 +73,7 @@ public class MainTextsControlButton : IButtonInstance
     {
         if(point.X < miniButtonX)
         {
-            var pub = GlobalMessagePipe.GetPublisher<int, ExpandMainTexts>();
+            var pub = GlobalMessagePipe.GetPublisher<ScreenIndex, ExpandMainTexts>();
             pub.Publish(indexKey, new ExpandMainTexts());
         }
         else

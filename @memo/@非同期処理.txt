@@ -1,0 +1,37 @@
+https://learn.microsoft.com/ja-jp/dotnet/standard/asynchronous-programming-patterns/keep-async-methods-alive [1]	非同期メソッドを維持する
+https://learn.microsoft.com/ja-jp/dotnet/standard/asynchronous-programming-patterns/common-async-bugs [2]	一般的な非同期/待機のバグ
+
+
+
+
+
+
+
+
+
+
+Fire and Forget
+	作業が本当に省略可能であり、失敗が許容される場合にのみ使用すべき[1]
+
+	問題点
+		操作は失敗する可能性があり、誰も例外を観察しません。
+		プロセスまたはホストは、操作が完了する前にシャットダウンできます。
+		操作は、その操作を制御するためのオブジェクトまたはスコープを上回る可能性があります。
+
+
+ConfigureAwait(false)
+	ランタイムは、継続を元のSynchronizationContextにマーシャリングしないように指示します。 この方法では、ブロックする呼び出し元を保護し、不要なスレッド ホップを回避することでパフォーマンスを向上させます。[2]
+		=>	awaitの後に元のスレッドに戻らずに自由なスレッドで続きを実行する？
+
+
+FromResult
+	valueをTaskでラップすることで内部分岐によって非同期処理を呼ぶ場合にもAPIを統一できる
+
+
+
+ContinueWithを用いたTaskTracker[1]
+	タスクを登録、そのタスクが終了時に取り除き、エラーが発生した場合ログに出力。シャットダウン時には一回の呼び出しで全ての登録タスクが終了するまで待機できる。
+
+	Task.ContinueWith(Action<Task>)
+		ターゲット Task が完了したときに非同期的に実行される継続を作成します。
+	

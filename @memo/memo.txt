@@ -462,17 +462,43 @@ class => 1.341 ms
     行内部でのy軸位置を取得して、画面のサイズと比較。
 
 
+
+    現時点ではindexを基準にしたcaretのOnOffのみを行っているため、表示範囲内(layout)であるが画面外である場合を処理する。
+        => paintの頻度にも関わるのでpaintLayoutOriginの変更タイミング(set)でcaretのonOff確認することも一考する。
+
+
+
+ /////////////////////////////////////表示位置まとめ
+
+    paintLayoutsOrigin
+      //TextLayoutの描画開始位置
+      //scroll位置 - 仮想化要素
+
+    scrollY
+      //基準レイアウトの位置
+
+    caretPos_LayoutInner
+        //操作位置の属するlayout内部での位置
+    caretPos_LayoutOrigin
+        //操作位置の属するlayoutの位置
+    caretPos
+    caretOffset
+        caretのずれ分の補正
+
+
  ////////////////////////////////やること
  　//clickによる位置移動
  　back, delete
   //範囲選択
-  コピペ
+  //コピペ
   undo, redo
         stackにindexと元のpiece、lineのデータを蓄積して反映すればよい
 
-  mainのscreenは右側に開いたファイルを5-10の上限を設けてストック可能にし、その下の部分にドロップすることで打ち上げ可能に
+  mainのscreenは右側に開いたファイルを (5-10の上限) を設けてストック可能にし、その下の部分にドロップすることで打ち上げ可能に
 
   改行を行った場合の移動
+
+  (上下移動の際に横位置を保持してもよい)
     
 
 
@@ -535,7 +561,18 @@ var content = table.GetLineSpanFromPiece(firstPieceIndex, lineSpan[i]);
     =>　範囲の補正(layoutArray.TryGetGapLineSpan)をミスっていたのを直し忘れていた
 
 
-//// 範囲選択、CopyRangeAndDeleteにおいてコピー範囲の一番上の行がRebuildLayoutされていなさそう
+//// 矢印移動ののちマウスホイールした場合に変な動き方をする。
+    => 矢印移動の処理でscrollYの変更を行っていた。
+        scrollYはlayout群の開始位置基準であるlayoutsOriginの更新に用いているため、矢印移動で不要に変更していたためにホイール移動で更新が行われた際に
+        変更が反映されて描画位置が大きく誤差を生じていた。
+
+
+//// 複数行にまたがるlayoutが基準行の時の境界チェックを仮実装から直すの忘れてた (一行判定になっている。)
+    => standard_lowerをget専用にしてその時の基準要素の高さを返すように修正。
+
+////　caretの非表示に関して、非表示にした後に新たに表示された行の位置にyを直して再表示されている。
+    => 恐らくlayout外に出た時の非表示処理の後で表示位置からの表示処理を呼んでしまっている
+    => caretInner(bool)をかませてlayoutArray内に存在する場合のみ表示位置からの確認を行うように修正。
 
 
 ///////////////////////謎

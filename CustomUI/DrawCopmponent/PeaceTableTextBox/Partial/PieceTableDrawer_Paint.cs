@@ -252,7 +252,7 @@ public partial class PieceTableDrawer
 
 
 
-
+            //範囲選択の後ろ側が描画範囲に含まれているならその行の背景を塗りつぶす。
             if (layoutArray.CheckIndex(afterLineIndex))
             {
                 //LogChecker.WriteLog("_paintAfter_Last");

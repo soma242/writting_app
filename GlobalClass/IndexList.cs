@@ -19,8 +19,8 @@ namespace writting_app;
 internal sealed class IndexList
     //<T> : IDisposable where T : class
 {
-    const int InitialCapacity = 4;
-    const int MinShrinkStart = 8;
+    int InitialCapacity;
+    int MinShrinkStart;
 
     int capacity;
 
@@ -34,6 +34,20 @@ internal sealed class IndexList
 
     public IndexList()
     {
+        InitialCapacity = 4;
+        MinShrinkStart = 8;
+
+        Initialize();
+    }
+
+
+    //初期容量を指定してIndexListを生成するコンストラクタ
+    public IndexList(int initialCapacity)
+    {
+        if (initialCapacity <= 0)
+            throw new ArgumentOutOfRangeException(nameof(initialCapacity), "initialCapacityは正の整数でなければなりません。");
+        InitialCapacity = initialCapacity;
+        MinShrinkStart = initialCapacity * 2;
         Initialize();
     }
 
@@ -71,7 +85,7 @@ internal sealed class IndexList
                 freeIndex.EnsureNewCapacity(newCapacity);
                 for (int i = capacity; i < newCapacity; i++)
                 {
-                    freeIndex.Enqueue(i);
+                    freeIndex.Enqueue(i+1);
                 }
 
                 int index = freeIndex.Dequeue();
@@ -138,9 +152,18 @@ internal sealed class IndexList
         freeIndex = new FastQueue<int>(InitialCapacity);
         for (int i = 0; i < InitialCapacity; i++)
         {
-            freeIndex.Enqueue(i);
+            freeIndex.Enqueue(i+1);
         }
         count = 0;
         capacity = InitialCapacity;
+    }
+
+    public void Test()
+    {
+        var span = freeIndex.ReturnSpan();
+        foreach(var i in span)
+        {
+            LogChecker.WriteLog(i + " ");
+        }
     }
 }

@@ -52,7 +52,7 @@ public partial class PieceTableDrawer
                     charGap -= afterCharPoint;
 
 
-                    table.pieceList[pieceIndex] = new Piece(newStart, newLength);
+                    table.pieceList[pieceIndex] = new Piece(newStart, newLength, piece.edit);
 
                     //後半のpiece存在しているのでpieceListをallocateしてよい
                     //置き換えたpieceの前のpiece
@@ -94,7 +94,7 @@ public partial class PieceTableDrawer
                     table.pieceList[currentPiece] = piece.SubtractionLength(newLength + charGap);
                     //LogChecker.WriteLog($"_afterLengthTest{piece.SubtractionLength(newLength).length}");
 
-                    var newPiece = new Piece(newStart, newLength);
+                    var newPiece = new Piece(newStart, newLength, piece.edit);
                     table.pieceList.TempAllocate(currentPiece, newPiece);
 
                     //piece分割したので増やす
@@ -199,7 +199,7 @@ public partial class PieceTableDrawer
                     int newStart = piece.start + afterCharPoint;
 
                     //allocate
-                    table.pieceList.TempAllocate(afterPieceIndex, new Piece(newStart, newLength));
+                    table.pieceList.TempAllocate(afterPieceIndex, new Piece(newStart, newLength, piece.edit));
 
                     //firstPieceまで削除する => firstPiece-1(残すindex)までRemoveする
                     table.pieceList.RemoveRange(firstPiece - 1);
@@ -350,7 +350,7 @@ public partial class PieceTableDrawer
 
     internal void SetSelectAfterPoint_All()
     {
-        LogChecker.Clear();
+        //LogChecker.Clear();
 
         ////////afterLineの処理
         
@@ -408,7 +408,7 @@ public partial class PieceTableDrawer
                     int newStart = piece.start + afterCharPoint;
 
                     //allocate
-                    table.pieceList.TempAllocate(afterPieceIndex, new Piece(newStart, newLength));
+                    table.pieceList.TempAllocate(afterPieceIndex, new Piece(newStart, newLength, piece.edit));
 
                     //firstPieceまで削除する => firstPiece-1(残すindex)までRemoveする
                     table.pieceList.RemoveRange(firstPiece - 1);

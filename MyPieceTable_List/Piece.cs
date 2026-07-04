@@ -19,10 +19,13 @@ public struct Piece
     public bool edit;
 
     //改行が含まれているか。　含まれている場合は必ず最後
+    //  indentionがtrueの場合は内部データなし。改行情報だけを持ったPieceとする。
     public bool indention;
 
     //Pieceの作成時なので、indentionはfalse
     //改行はKeyDownから別のコンストラクタかpieceに追加の場合は直接操作
+
+
     public Piece(int start, int length)
     {
         this.start = start;

@@ -24,7 +24,7 @@ public partial class PieceTableDrawer
         //RebuildRangeを受け取って、buildFromPasteから生成したRebuildRangeと結合する。
         bool need = PieceControlPrepareWithoutRebuild(out RebuildRange prepareRange);
 
-        LogChecker.Clear();
+        //LogChecker.Clear();
 
         lineBreak = false;
 
@@ -122,8 +122,8 @@ public partial class PieceTableDrawer
 
 
 
-
-    public async Task CopyRange()
+    //アプリ内部の文字列をclipboardにコピーする。
+    public async Task CopyRangeAsync()
     {
         //範囲選択中かの確認は済んでいる。
 
@@ -392,7 +392,7 @@ public partial class PieceTableDrawer
 
     public void CopyRangeAndDelete()
     {
-        CopyRange();
+        CopyRangeAsync();
         PieceControlPrepare();
     }
 }

@@ -47,7 +47,7 @@ internal class TextScreen : SplitContainer
         pastWidth = Width;
         pastHeight = Height;
 
-        screenIndex = GlobalScreenIndex.GetScreenIndex();
+        screenIndex = GlobalIndexList.GetScreenIndex();
 
         screenSetting = new ScreenSetting(GlobalFontSetting.GetGeneralFont(), screenIndex);
 
@@ -59,7 +59,7 @@ internal class TextScreen : SplitContainer
 
         InitializeComboBox();
 
-        SubscribeScreenChange();
+        //SubscribeScreenChange();
 
         resizeTimer = new System.Windows.Forms.Timer { Interval = 200 };
         resizeTimer.Tick += (s, e) => { ResizeScreen(); };
@@ -71,6 +71,7 @@ internal class TextScreen : SplitContainer
 
     }
 
+    //現在使われていない
     private void SubscribeScreenChange()
     {
         disposables = new List<IDisposable>();
@@ -95,14 +96,14 @@ internal class TextScreen : SplitContainer
         {
             disposable?.Dispose();
         }
-        disposables.Clear();
+        disposables?.Clear();
     }
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
             //現在使用しているインデックスを解放
-            GlobalScreenIndex.RemoveScreen(screenIndex);
+            GlobalIndexList.RemoveScreen(screenIndex);
             DisposeSubscribes();
         }
 
@@ -146,15 +147,16 @@ internal class TextScreen : SplitContainer
         // イベント登録
         cmbFontSize.SelectedIndexChanged += ComboBoxItemChanged;
 
+        /*
         cmbFontSize.DropDownClosed += (_, __) =>
         {
             BeginInvoke((Action)(() =>
             {
-                var pub = GlobalMessagePipe.GetPublisher<int, ReturnScreen>();
-                pub.Publish(screenIndex, new ReturnScreen());
+                var pub = GlobalMessagePipe.GetPublisher<ScreenIndex, ReturnScreen>();
+                pub.Publish(screenSetting.screenIndex, new ReturnScreen());
             }));
         };
-
+        */
 
         flow.Controls.Add(cmbFontSize);
     }
@@ -165,8 +167,8 @@ internal class TextScreen : SplitContainer
         if (cmb?.SelectedItem is int size)
         {
             screenSetting.FontSizeChange(size);
-            var pub = GlobalMessagePipe.GetPublisher<int, ChangeScreenFont>();
-            pub.Publish(screenIndex, new ChangeScreenFont(size));
+            //var pub = GlobalMessagePipe.GetPublisher<int, ChangeScreenFont>();
+            //pub.Publish(screenIndex, new ChangeScreenFont(size));
         }
 
     }
@@ -177,15 +179,15 @@ internal class TextScreen : SplitContainer
 
         if (pastWidth != Width)
         {
-            var pub = GlobalMessagePipe.GetPublisher<int, ScreenWidth>();
-            pub.Publish(screenIndex, new ScreenWidth(Width));
+            var pub = GlobalMessagePipe.GetPublisher<ScreenIndex, ScreenWidth>();
+            pub.Publish(screenSetting.screenIndex, new ScreenWidth(Width));
             pastWidth = Width;
         }
 
         if (pastHeight != Height)
         {
-            var pub = GlobalMessagePipe.GetPublisher<int, ScreenHeight>();
-            pub.Publish(screenIndex, new ScreenHeight());
+            var pub = GlobalMessagePipe.GetPublisher<ScreenIndex, ScreenHeight>();
+            pub.Publish(screenSetting.screenIndex, new ScreenHeight());
             pastHeight = Height;
 
         }
@@ -203,25 +205,26 @@ public class ScreenSetting
     {
         this.fontSetting = fontSetting;
         fontHeight = font.Height;
-        this.screenIndex = screenIndex;
-        pieceTable = new PieceTable(screenIndex);
+        this.screenIndex = new ScreenIndex(screenIndex);
     }
 
-    private PieceTable pieceTable;
 
     public System.Drawing.Font font => fontSetting.font;
 
     public FontSetting fontSetting { get; private set; }
     public IDWriteTextFormat format => fontSetting.textFormat;
 
+    //内部実装でfontHeightFと同じ数値を丸めている。
     public int fontHeight { get; private set; }
+    public int halfFontHeight => fontHeight / 2;
 
-    public readonly int screenIndex;
+    public float fontHeightF => font.GetHeight();
+    public float halfFontHeightF => font.GetHeight() * 0.5f;
 
-    /// <summary>
-    /// pieceTableの配列データ
-    /// </summary>
-    public int lineCount => pieceTable.lineCount;
+    public readonly ScreenIndex screenIndex;
+
+    //public readonly ScreenIndex 
+
 
 
     public void FontSizeChange(int fontSize)
@@ -232,13 +235,26 @@ public class ScreenSetting
         this.fontSetting = GlobalFontSetting.GetFont(fontSize);
         fontHeight = font.Height;
 
-        var pub = GlobalMessagePipe.GetPublisher<int, ChangeScreenFont>();
+        var pub = GlobalMessagePipe.GetPublisher<ScreenIndex, ChangeScreenFont>();
         pub.Publish(screenIndex, new ChangeScreenFont(fontHeight));
 
     }
 
-    public PieceTable GetPieceTable()
+
+}
+
+
+public readonly struct ScreenIndex : IEquatable<ScreenIndex>
+{
+    public readonly int index;
+
+    public ScreenIndex(int index)
     {
-        return pieceTable;
+        this.index = index;
     }
+
+    public bool Equals(ScreenIndex other) => other.index == index;
+
+    public override int GetHashCode() => index.GetHashCode();
+
 }

@@ -50,12 +50,12 @@ public class AlignmentPanel: Panel
 
         //widthPub = GlobalMessagePipe.GetPublisher<int, AlignmentWidth>();
 
-        var fontSub = GlobalMessagePipe.GetSubscriber<int, ChangeScreenFont>();
+        var fontSub = GlobalMessagePipe.GetSubscriber<ScreenIndex, ChangeScreenFont>();
         disposableChangeFont = fontSub.Subscribe(screenSetting.screenIndex, get =>
         {
             AligneAlignables();
         });
-        var callSub = GlobalMessagePipe.GetSubscriber<int, AlignCall>();
+        var callSub = GlobalMessagePipe.GetSubscriber<ScreenIndex, AlignCall>();
         disposableAligneCall = callSub.Subscribe(screenSetting.screenIndex, get =>
         {
             AligneAlignables();
@@ -66,7 +66,7 @@ public class AlignmentPanel: Panel
             AligneAlignables();
         });
 
-        disposableWidthChanged = GlobalMessagePipe.GetSubscriber<int, ScreenWidth>().Subscribe(screenSetting.screenIndex, get =>
+        disposableWidthChanged = GlobalMessagePipe.GetSubscriber<ScreenIndex, ScreenWidth>().Subscribe(screenSetting.screenIndex, get =>
         {
             ResizeAlignment();
         });
@@ -228,7 +228,7 @@ public class AlignmentData
     public Font font => screenSetting.font;
     public int fontHeight => screenSetting.fontHeight;
 
-    public int screenIndex => screenSetting.screenIndex;
+    public ScreenIndex screenIndex => screenSetting.screenIndex;
 
 
     public Point scrollPoint = new Point(0, 0);

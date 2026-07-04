@@ -2,6 +2,8 @@
 using System.Buffers;
 using System.CodeDom;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO.MemoryMappedFiles;
 using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -14,10 +16,16 @@ namespace writting_app.MyPieceTable;
 
 //screenに保持してもらって切り替え時に渡す
 
-public partial class PieceTable
+public partial class PieceTable: IDisposable
 {
+
+    //PieceTableから保持するフィールド内のDisposeを呼び出すため、PieceTable自体のdispose重複を起こしても重大な問題にはつながらないはず
+    //  => intを使用して厳密性を求める必要はないはず
+    private bool disposed = false;
+
     //public string path;
-    private MMF_Instance instance;
+    private MMF_Instance mmf;
+
 
     //spanで切り出すときは必ずgateを受け取ってlockする。
     //structのList
@@ -35,10 +43,12 @@ public partial class PieceTable
 
 
     //lock
+    /*
     public object pieceGate => pieceList.gate;
     public object lineGate => lineData.gate;
     public object addGate => addData.gate;
     public object holderGate => tempCharHolder.gate;
+    */
 
 
 
@@ -50,12 +60,12 @@ public partial class PieceTable
 
     public int lineCount => lineData.Count;
 
+    //test
+    string basePath;
 
-
-    private int screenIndex;
 
     //ファイルのセーブを行う段階でキャパシティをLogとして書き出すようにする。
-    public PieceTable(int screenIndex)
+    public PieceTable()
     {
 
 
@@ -70,7 +80,13 @@ public partial class PieceTable
         tempCharHolder = new SizeChangeableList<char>(StaticVariables.tempCharHolderCapacity);
 
         //test
-        this.screenIndex = screenIndex;
+        //MMFの展開テスト
+        basePath = Path.Combine(GlobalFilePath.docPath, """test/TestMMF""");
+        string instancePath = Path.Combine(basePath, "instance.txt");
+        mmf = new MMF_Instance(instancePath);
+        ReadMMF();
+
+        /*
         addData.Add('あ');
         addData.Add('あ');
         addData.Add('い');
@@ -132,7 +148,8 @@ public partial class PieceTable
         pieceList.Add(new Piece(true));
 
         pieceList.Add(new Piece(14, 1));
-       
+        */
+
     }
 
     public void AddChar(Span<char> content,ref int currentPiece, int currentLine) 
@@ -235,18 +252,19 @@ public partial class PieceTable
             LogChecker.WriteLog("GetLineSpanFromPiece Piece: start " + piece.start + " length: " + piece.length);
             LogChecker.WriteLog("indention" + piece.indention);
             //addDataは書き込まれている部分は不変なのでlock不要
+            Span<char> contentPiece;
             if (piece.edit)
             {
-                var contentPiece = addData.AsSliceSpan(piece.start, piece.length);
-                tempCharHolder.AddRangeSpan(contentPiece);
+                contentPiece = addData.AsSliceSpan(piece.start, piece.length);
             }
             else
             {
-                /*
-                var contentPiece = instance.GetCharSpan().Slice(piece.start, piece.length);
-                tempCharHolder.AddRangeSpan(contentPiece);
-                */
+                
+                contentPiece = mmf.GetCharSpan().Slice(piece.start, piece.length);
+
             }
+            tempCharHolder.AddRangeSpan(contentPiece);
+
         }
 
         /*
@@ -295,10 +313,11 @@ public partial class PieceTable
             //////////////////////////////
             ///
             //　test
-            return Span<char>.Empty;
+            return mmf.GetCharSpan().Slice(piece.start, piece.length);
         }
     }
 
+    //disposing => Disposeがfinalizerから呼ばれている(false)かどうかの判定。
 
 
     public void SetSlice(bool slice) => this.slice = slice;

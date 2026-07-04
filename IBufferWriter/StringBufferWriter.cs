@@ -22,7 +22,7 @@ namespace writting_app.IBufferWriter;
 //ref structじゃないのでフィールドに保持可能でasyncを抜けられる
 
 
-//とりあえず単純なcharの書き込みでPipeWriter利用より2倍くらい早かった
+//PieceTableからのコピー処理を行う際にstringの組み立てを行うために作成。一つのstringとして出力を行う(最終的に全データの入る配列を要求する)ため、Fileの書き込み用ではない。
 
 public class StringBufferWriter : System.Buffers.IBufferWriter<char>, IDisposable
 {
@@ -85,7 +85,7 @@ public class StringBufferWriter : System.Buffers.IBufferWriter<char>, IDisposabl
 
     public Span<char> GetSpan(int sizeHint = 0)
     {
-        //小さい場合にfirstBufferを用いて安く済ませるため
+        //小さい場合にfirstBufferを用いて安く済ませるための処理
         /*
         if (current.IsNull)
         {

@@ -18,72 +18,66 @@ public partial class TempAllocateList<T>
     {
         get
         {
-            lock (gate)
+            // Following trick can reduce the range check by one
+            if ((uint)index >= (uint)Count)
             {
-                // Following trick can reduce the range check by one
-                if ((uint)index >= (uint)Count)
-                {
-                    //ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();
-                    LogChecker.WriteLog("outOfIndex: " + index + "Count" + Count);
-                    return _items[0];
-                }
-                if (!_allocating)
+                //ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();
+                LogChecker.WriteLog("outOfIndex: " + index + "Count" + Count);
+                return _items[0];
+            }
+            if (!_allocating)
+            {
+                return _items[index];
+            }
+            else
+            {
+                if (index < _size)
                 {
                     return _items[index];
                 }
                 else
                 {
-                    if(index < _size)
-                    {
-                        return _items[index];
-                    }
-                    else
-                    {
-                        return _tempAllocate[index - _size + _tempStart];
-                    }
+                    return _tempAllocate[index - _size + _tempStart];
                 }
             }
         }
 
         set
         {
-            lock (gate)
+            if ((uint)index >= (uint)_size)
             {
-                if ((uint)index >= (uint)_size)
+                /*
+                LogChecker.WriteLog("__indexOut, index" + index + ",_Count" + Count);
+                return;
+                */
+
+                /*
+                if (_allocating)
                 {
-                    /*
-                    LogChecker.WriteLog("__indexOut, index" + index + ",_Count" + Count);
-                    return;
-                    */
 
-                    /*
-                    if (_allocating)
-                    {
-                        
-                        index -= _size;
-                        if((uint)index >= _tempSize)
-                        {
-                            ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();
-
-                        }
-                        else
-                        {
-                            _tempAllocate[index] = value;
-                        }
-                    }
-                    else
+                    index -= _size;
+                    if((uint)index >= _tempSize)
                     {
                         ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();
 
                     }
-                    */
+                    else
+                    {
+                        _tempAllocate[index] = value;
+                    }
+                }
+                else
+                {
                     ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();
 
-
                 }
-                //LogChecker.WriteLog($"_tempSet");
-                _items[index] = value;
+                */
+                ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();
+
+
             }
+            //LogChecker.WriteLog($"_tempSet");
+            _items[index] = value;
         }
     }
 

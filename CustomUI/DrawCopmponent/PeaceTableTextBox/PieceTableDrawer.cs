@@ -17,6 +17,7 @@ namespace writting_app.CustomUI.PeaceTableTextBox;
 public partial class PieceTableDrawer
 {
     ScreenSetting screenSetting;
+    DrawerSetting drawerSetting;
 
     private PieceTable table;
     private TextLayoutArray layoutArray;
@@ -94,8 +95,12 @@ public partial class PieceTableDrawer
         this.screenSetting = screenSetting;
 
 
-        table = screenSetting.GetPieceTable();
-        layoutArray = new TextLayoutArray(64, screenSetting);
+        table = new PieceTable();
+        int drawerIndex = GlobalIndexList.GetDrawerIndex();
+        drawerSetting = new DrawerSetting(drawerIndex, table);
+
+
+        layoutArray = new TextLayoutArray(64, screenSetting, drawerSetting);
 
 
         selecting = false;
@@ -111,6 +116,8 @@ public partial class PieceTableDrawer
         //table.pieceList.Add(new Piece());
 
     }
+
+
 
     
 
@@ -345,11 +352,12 @@ public partial class PieceTableDrawer
         this.rangeSelecting = rangeSelecting;
     }
 
-    public float virtualSumHeight => layoutArray.GetVirtualCount();
+    public float virtualSumHeight => layoutArray.GetVirtualHeight();
 
 
 
-    
+    //マウスホイールによる移動
+
     public bool MoveDownChecker(float paintLayoutsOrigin, out float offset)
     {
         offset = 0f;
@@ -477,7 +485,7 @@ public partial class PieceTableDrawer
 
                 } while (paintLayoutsOrigin - sumHeight > 0);
 
-                LogChecker.Clear();
+                //LogChecker.Clear();
                 LogChecker.WriteLog("count" + count);
                 LogChecker.WriteLog("_stackSize" + layoutArray.stackSize);
 
@@ -497,7 +505,50 @@ public partial class PieceTableDrawer
         
     }
 
+    public void CheckArraySize()
+    {
+        LogChecker.WriteLog("CheckArraySize"+ layoutArray.realLast);
+    }
+
+    public void SaveText()
+    {
+        //mmfを開放
+        //データをファイルに保存
+    }
 
 
+
+}
+
+
+public class DrawerSetting
+{
+
+    public DrawerIndex drawerIndex { get; private set; }
+    public PieceTable pieceTable { get; private set; }
+
+    public int lineCount => pieceTable.lineCount;
+
+
+    public DrawerSetting(int drawerIndex, PieceTable pieceTable)
+    {
+        this.drawerIndex = new DrawerIndex(drawerIndex);
+        this.pieceTable = pieceTable;
+    }
+
+
+}
+
+public readonly struct DrawerIndex : IEquatable<DrawerIndex>
+{
+    public readonly int index;
+
+    public DrawerIndex(int index){
+        this.index = index;
+    }
+
+    public bool Equals(DrawerIndex other) => other.index == index;
+
+    public override int GetHashCode() => index.GetHashCode();
 
 }

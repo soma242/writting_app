@@ -104,7 +104,7 @@ public class FileWriteBufferWriter : System.Buffers.IBufferWriter<byte>, IDispos
         }
         */
 
-        //今のsegmentからspanを切り取ってサイズが足りているならそのまま渡す
+        //今のsegmentから空いている部分のspanを切り取ってサイズが足りているならそのまま渡す
         var buffer = current.FreeBuffer;
         if (buffer.Length > sizeHint)
         {
@@ -158,6 +158,7 @@ public class FileWriteBufferWriter : System.Buffers.IBufferWriter<byte>, IDispos
             //spanにするとawaitを超えられない
             foreach (var item in buffers)
             {
+                //  ConfigureAwait(false)   =>  呼び出し元のタスクと指定されたブール値をラップする構造体 ( ) を返す
                 await InnerStream.WriteAsync(item.WrittenMemory).ConfigureAwait(false);
                 //内部bufferのreturn
                 item.Clear(); // reset
@@ -180,6 +181,7 @@ public class FileWriteBufferWriter : System.Buffers.IBufferWriter<byte>, IDispos
 
     public void Dispose()
     {
+        //InnereStreamは生成もとでusingを使ってDisposeを予約される。
         buffers = null;
     }
 }

@@ -36,6 +36,7 @@ public class MessageBroker<TKey, TMessage> : IPublisher<TKey, TMessage>, ISubscr
 public class MessageBrokerCore<TKey, TMessage> : IDisposable
 where TKey : notnull
 {
+    //HandlerHolder => FreeListとKey付きのMessageBrokerCore(これ自身)を内包
     readonly Dictionary<TKey, HandlerHolder> handlerGroup;
     //readonly MessagePipeDiagnosticsInfo diagnotics;
    // readonly HandlingSubscribeDisposedPolicy handlingSubscribeDisposedPolicy;
@@ -104,6 +105,7 @@ where TKey : notnull
         //, IHandlerHolderMarker
     {
         readonly FreeList<IMessageHandler<TMessage>> handlers;
+        //生成されるタイミングで参照を受け取る。
         readonly MessageBrokerCore<TKey, TMessage> core;
 
         public HandlerHolder(MessageBrokerCore<TKey, TMessage> core)

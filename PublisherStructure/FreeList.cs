@@ -89,7 +89,7 @@ internal sealed class  FreeList<T> : IDisposable where T : class
         {
             if (isDisposed) return; // do nothing
 
-            //Tの配列
+            //Tの配列内のデータ参照をindexから取得
             ref var v = ref values[index];
             if (v == null) throw new KeyNotFoundException($"key index {index} is not found.");
 

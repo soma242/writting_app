@@ -1,0 +1,27 @@
+
+
+
+
+
+
+
+
+
+
+
+
+MemoryMappedFileのラッパークラスをPieceTableが保持。
+	この実体からSpan<char>を受け取り、処理を行う。
+
+データの読み込みはSpan<char>から、改行を探索していき、文字数をPieceとして生成していく
+
+データの書き込みはPieceTableをもとにMasterMemoryの実装を参考にした自作クラスを介してファイルに対する書き込みを実行。
+
+
+
+
+
+
+
+
+
