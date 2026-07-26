@@ -23,6 +23,7 @@ public partial class PieceTable: IDisposable
     //  => intを使用して厳密性を求める必要はないはず
     private bool disposed = false;
 
+
     //public string path;
     private MMF_Instance mmf;
 
@@ -67,7 +68,6 @@ public partial class PieceTable: IDisposable
     //ファイルのセーブを行う段階でキャパシティをLogとして書き出すようにする。
     public PieceTable()
     {
-
 
 
 
@@ -202,6 +202,114 @@ public partial class PieceTable: IDisposable
 
     }
 
+    
+    //trueが帰ったらpieceが削除された。
+    public bool Back()
+    {
+
+        //sliceはtrueになっている
+
+
+        //現在のpieceのlengthを減らす
+        //lengthが0になったなら
+        //  RemoveLast(piece), 操作位置のlineDataを1減らす, 操作位置のlayout更新
+
+        ref Piece currentPiece = ref pieceList.GetControlReference();
+
+        if(currentPiece.length == 1)
+        {
+            //pieceが消える
+
+            LogChecker.WriteLog($"pre line: {lineData.GetControlReference()}");
+            lineData.GetControlReference()--;
+            LogChecker.WriteLog($"after line: {lineData.GetControlReference()}");
+
+
+            pieceList.RemoveLast();
+            return true;
+
+
+        }
+        else
+        {
+            LogChecker.WriteLog($"pre length: {currentPiece.length}");
+            currentPiece.length--;
+            LogChecker.WriteLog($"after length: {currentPiece.length}");
+
+            return false;
+        }
+
+
+    }
+
+    public bool DeleteChar()
+    {
+        ref Piece nextPiece = ref pieceList.GetAllocateFirstReference();
+
+        if(nextPiece.length == 1)
+        {
+            //pieceが消える
+            LogChecker.WriteLog($"pre line: {lineData.GetControlReference()}");
+            lineData.GetControlReference()--;
+            LogChecker.WriteLog($"after line: {lineData.GetControlReference()}");
+
+            pieceList.RemoveAllocateFirst();
+
+            return true;
+
+        }
+        else
+        {
+            nextPiece.start++;
+            nextPiece.length--;
+
+            return false;
+        }
+
+
+    }
+
+    public void BackIndention()
+    {
+        int beforeControl = lineData.GetControl();
+        lineData.RemoveLast();
+
+        ref int afterControl = ref lineData.GetControlReference();
+        afterControl--;
+        afterControl += beforeControl;
+
+
+        pieceList.RemoveLast();
+
+
+    }
+
+    public void DeleteIndention()
+    {
+        int nextLine = lineData.GetAllocateFirst();
+        lineData.RemoveAllocateFirst();
+
+        LogChecker.WriteLog($"next: {nextLine}");
+
+        ref int controlLine = ref lineData.GetControlReference();
+        LogChecker.WriteLog($"control_before: {controlLine}");
+
+        controlLine--;
+        controlLine += nextLine;
+        LogChecker.WriteLog($"control_after: {controlLine}");
+
+
+        pieceList.RemoveAllocateFirst();
+
+    }
+
+
+
+
+
+
+
+
     //最初のPieceの位置とpieceの数から一行分のchar[]を一時的にTempHolderに書き込んでSpanで返す
     public Span<char> GetLineSpanFromPiece(int start, int length)
     {
@@ -259,7 +367,7 @@ public partial class PieceTable: IDisposable
             }
             else
             {
-                
+
                 contentPiece = mmf.GetCharSpan().Slice(piece.start, piece.length);
 
             }

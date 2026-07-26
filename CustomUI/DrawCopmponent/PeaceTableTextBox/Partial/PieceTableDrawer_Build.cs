@@ -26,7 +26,7 @@ public partial class PieceTableDrawer
 
         int newCurrentLine = currentLine;
 
-
+        int lineCount = 1;
 
         //pieceTableの構築
 
@@ -42,7 +42,6 @@ public partial class PieceTableDrawer
         char indentionChar;
 
         //改行の種別を獲得(indexOfを各種の改行で一回ずつ行って合致したもののchar数をセットする。)
-
         indentionIndex = pasteText.IndexOf(Global_IndentionData.indention_LineFeed_CarriageReturn, StringComparison.Ordinal);
         if(indentionIndex ==-1)
         {
@@ -97,6 +96,8 @@ public partial class PieceTableDrawer
         table.lineData[table.lineData.MainLastIndex] -= remainPieceCount;
 
 
+        //改行が見つかっている
+        lineCount++;
         if (indentionIndex == 0)
         {
             //最初が改行の場合
@@ -106,6 +107,7 @@ public partial class PieceTableDrawer
             table.lineData[table.lineData.MainLastIndex]++;
 
             table.lineData.Add(0);
+
         }
         else
         {
@@ -183,6 +185,8 @@ public partial class PieceTableDrawer
             table.lineData.Add(0);
             newCurrentLine++;
 
+            lineCount++;
+
 
             nextStartIndex = indentionIndex + indentionSize;
 
@@ -192,7 +196,7 @@ public partial class PieceTableDrawer
 
 
         //開始位置から最後まで
-        int rebuildLength = table.lineCount - rebuildStart;
+        //int rebuildLength = table.lineCount - rebuildStart;
         
         currentPiece = table.pieceList.MainLastIndex;
         firstPiece = GetFirstPiece(newCurrentLine);
@@ -201,7 +205,7 @@ public partial class PieceTableDrawer
         table.lineData[currentLine] += remainPieceCount;
 
         
-        return new RebuildRange(rebuildStart, rebuildLength);
+        return new RebuildRange(rebuildStart, lineCount);
         
 
 

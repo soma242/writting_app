@@ -16,33 +16,28 @@
 
 
 
+文字削除時のpiece再生成においてeditを組み込み忘れていたので読み込みデータの場合に選択位置より後ろ側の文字が消える問題が発生。発生した場所は直したが他にも残っている可能性があるので留意する
 
 
 
-TextScreenからPieceTableTextBoxの初期化処理を整理
-	interfaceを噛ませて関数を呼び出す形式でいいかも
 
-Caretの表示位置への移動の実装
-	構造整理などで時間が空いたので進捗確認して整理
+
+//Caretの表示位置への移動の実装
+	//構造整理などで時間が空いたので進捗確認して整理
 
 	この処理を呼び出すべき場所
-		piece操作
-		key移動の最初
+		//piece操作
+		//key移動の最初
 
 
-MemoryMappedFileを組み込み。
+//MemoryMappedFileを組み込み。
 	//PieceTableに預けてspanに切り取る。txt読み取り部分の探索の記憶が曖昧なのでリファレンスを再確認
 
-	PieceTableにIDisposableを組み込んで適切に処理を行えるように分類を行う。
-		PieceTable下の改造コレクション等にもIDisposableを組み込ん
 
-Fileのpath管理をSQLiteに移行。
-	伴って初期に作ったucなどを適切に置き換える
-	別ウインドウで開く。作品で絞り込み。タグで更に絞り込み。NodeとEdgeを用いた関係性の扱いについては再考。必要なら砂場でテストも
 
-ReDo, UnDo機能の追加
 
-スクロールバーの実装
+
+//スクロールバーの実装
 
 
 
@@ -53,15 +48,91 @@ ReDo, UnDo機能の追加
 
 
 
-key移動によるscroll位置の変更を整理する。
+//key移動によるscroll位置の変更を整理する。
 	//up
 	//left
-	right
-	down
+	//right
+	//down
 
-先にファイル書き込みの実装をしてテストをしやすい環境を整える。
+	//LineBreakにも追加。
+
+//先にファイル書き込みの実装をしてテストをしやすい環境を整える。
 
 
-文字削除時のpiece再生成においてeditを組み込み忘れていたので読み込みデータの場合に選択位置より後ろ側の文字が消える問題が発生。発生した場所は直したが他にも残っている可能性があるので留意する
+
+
+//非同期処理中のキャンセル
+	//piece操作
+	//操作位置の変更
+
+	//PTTBから呼ばれる関数で必要なものには要れたはず
+
+
+//delete, back
+
+//dirtyFlag
+	redoStuckが空でないとdirty
+
+//ReDo, UnDo機能の追加
+	//Undo
+		//操作位置確定によるpieceの切り分け
+		//back
+		//delete
+	//Redo
+
+//////////////////////////////////
+
+
+
+
+
+drawerの管理コレクションの作成
+
+drawerを管理する画面の作成
+
+
+PTTBとdrawer管理画面との間に空白を作ってサイズ調整するロジック
+	FixedPanelでdrawre管理画面側を固定
+
+
+
+
+File管理画面
+	
+
+Fileのpath管理をSQLiteに移行。
+	伴って初期に作ったucなどを適切に置き換える
+	別ウインドウで開く。作品で絞り込み。タグで更に絞り込み。NodeとEdgeを用いた関係性の扱いについては再考。必要なら砂場でテストも
+
+
+
+save機能
+	//セーブしてそのまま
+		セーブして再読み込み(redoundoをリセット)
+			セーブ完了後のためにcharCount、firstPieceを合わせる
+
+	セーブして閉じる
+	シャットダウン時にセーブの確認
+
+PieceTableにIDisposableを組み込んで適切に処理を行えるように分類を行う。
+	PieceTable下の改造コレクション等にもIDisposableを組み込ん
+
+
+PTTB
+	font変化
+		drawerにfontSettingを持たせて変更時に反映。
+		格納するdrawerを変更タイミングでmatchを確認(参照比較)
+	縦幅変化
+	drawer変化
+
+アプリを開いたときにdrawerを復元
+	main, sub内部のdrawer, 順番
+	subformの位置,size
+
+
+
+
+doing
+	=>	
 
 

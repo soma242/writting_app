@@ -31,7 +31,7 @@ public partial class PieceTableDrawer
             //データ自体の移動は済ませているのでここでいい。
             var content = table.GetLineSpanFromPiece(firstPiece, table.lineData[currentLine]);
             //ここでDIsposeしない
-            layoutArray.RebuildTextLayoutWithoutDispose(0, content);
+            layoutArray.RebuildTextLayoutWithoutDispose(new(0), content);
 
             return layoutArray.GetLayoutHeightWithoutLast(0);
         }
@@ -39,17 +39,16 @@ public partial class PieceTableDrawer
 
     }
 
-    public float UpdateDownLayout()
+    public void UpdateDownLayout()
     {
         lock (layoutArray.gate)
         {
             layoutArray.MoveDownWithControl(1);
-            //データ自体の移動は済ませているのでここでいい。
-            var content = table.GetLineSpanFromPiece(firstPiece, table.lineData[currentLine]);
-            //ここでDIsposeするので
-            layoutArray.RebuildTextLayoutWithoutDispose(layoutArray.realLast, content);
 
-            return layoutArray.GetLayoutHeight(0);
+            //データ自体の移動は上で済ませている。1なので更新後のrealLast位置に生成。
+            var content = table.GetLineSpanFromPiece(firstPiece, table.lineData[currentLine]);
+            layoutArray.RebuildTextLayoutWithoutDispose(new(layoutArray.realLast), content);
+
         }
     }
 
@@ -67,7 +66,7 @@ public partial class PieceTableDrawer
 
         }
 
-        int layoutIndex = currentLine - layoutArray.GetUpperLineIndex();
+        LayoutArrayIndex layoutIndex = layoutArray.ConvertIndex(currentLine);
         int lineCharCount = layoutArray.GetCharCount(layoutIndex);
 
         if (charIndex == lineCharCount)
@@ -115,8 +114,9 @@ public partial class PieceTableDrawer
     }
 
     //行が移動したかを返す。
-    public bool LeftKey()
+    private bool LeftKey()
     {
+
         //lock (keyGate)
         //{
             if (!selecting)
@@ -187,7 +187,7 @@ public partial class PieceTableDrawer
 
     }
 
-    public bool UpKey(out bool lineMove)
+    private bool UpKey(out bool lineMove)
     {
         if (!selecting)
         {
@@ -199,13 +199,14 @@ public partial class PieceTableDrawer
 
         //移動前の行n内における現在位置をVector2で取得
         int preLayoutIndex = currentLine - layoutArray.GetUpperLineIndex();
+        LayoutArrayIndex preIndex = new(preLayoutIndex);
 
         //現在のlayout内部での移動であるかの確認などに使用する。
         IDWriteTextLayout preLayout;
         //後でcharIndexの最大値として使用する。
         int preLength;
 
-        if (layoutArray.CheckIndex(preLayoutIndex))
+        if (layoutArray.CheckIndex(preIndex))
         {
             (preLayout, preLength) = layoutArray.GetTextLayoutWithTextLength(preLayoutIndex);
         }
@@ -271,7 +272,7 @@ public partial class PieceTableDrawer
                     {
                         layoutArray.MoveUpWithControl(1);
                         var content = table.GetLineSpanFromPiece(firstPiece, line);
-                        layoutArray.RebuildTextLayoutWithoutDispose(0, content);
+                        layoutArray.RebuildTextLayoutWithoutDispose(new(0), content);
                     }
 
                     afterLayoutIndex = 0;
@@ -318,30 +319,32 @@ public partial class PieceTableDrawer
     }
 
 
-    public bool DownKey(out bool lineMove)
+    //論理行移動の有無を返す
+    private bool DownKey()
     {
         if (!selecting)
         {
             GetCurrentSelectingPoint();
         }
 
-        lineMove = false;
 
 
-        //移動前の行内における現在位置をVector2で取得する準備
+        //現在の選択位置のlayoutArray次元
         int preLayoutIndex = currentLine - layoutArray.GetUpperLineIndex();
+        LayoutArrayIndex preIndex = new(preLayoutIndex);
 
         IDWriteTextLayout preLayout;
         //後でcharIndexの最大値として使用する。
         int preLength;
 
-        if (layoutArray.CheckIndex(preLayoutIndex))
+        if (layoutArray.CheckIndex(preIndex))
         {
+            //preLayoutIndexに対応するLayoutが存在する
             (preLayout, preLength) = layoutArray.GetTextLayoutWithTextLength(preLayoutIndex);
         }
         else
         {
-            //Layoutが現在の描画範囲に存在していない。　後で追加する処理で発動しなくなるはず
+            //Layoutが現在の描画範囲に存在していない。
             return false;
         }
 
@@ -377,10 +380,11 @@ public partial class PieceTableDrawer
                 charIndex++;
 
             charIndex = Math.Min(preLength, charIndex);
-            return true;
+            return false;
         }
         else
         {
+            //論理行移動
             if(currentLine == (table.lineCount - 1))
             {
                 //あとでlineBreak追加してreturn true;　に変えるかも
@@ -391,7 +395,6 @@ public partial class PieceTableDrawer
             }
             else
             {
-                lineMove = true;
                 //行の移動が発生し、可能である
 
 
@@ -404,15 +407,17 @@ public partial class PieceTableDrawer
 
                 int afterLayoutIndex;
 
-                int lastIndex = (layoutArray.GetArraySize() - 1);
+                int lastIndex = layoutArray.realLast;
                 if (preLayoutIndex ==  lastIndex)
                 {
-                    //現在の描画レイアウトの一番上(移動先のレイアウトが生成されていない)なら移動と再構成を行う
+                    //変更前の操作位置がlayout内部の最後の要素
+                    //HitTestPointを使用するためにここで実行。
+
                     lock (layoutArray.gate)
                     {
                         layoutArray.MoveDownWithControl(1);
                         var content = table.GetLineSpanFromPiece(firstPiece, line);
-                        layoutArray.RebuildTextLayoutWithoutDispose(lastIndex, content);
+                        layoutArray.RebuildTextLayoutWithoutDispose(new(lastIndex), content);
                     }
 
                     afterLayoutIndex = lastIndex;

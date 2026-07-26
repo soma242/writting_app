@@ -32,7 +32,7 @@ public partial class PieceTableDrawer
 
         int count = 0;
 
-        float layoutY = mousePoint.Y;
+        float layoutY = mousePoint.Y- paintLayoutsOrigin;
         
         //foreachの中でsetし、boolで成功を判断するが、foreachを抜けてしまった場合の警告がでるので一旦defaultに
         HitTestMetrics hit = default;

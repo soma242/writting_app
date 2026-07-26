@@ -27,9 +27,18 @@ public partial class PieceTable
         disposed = true;
     }
 
+    private void ResetTable()
+    {
+        pieceList.Clear();
+        lineData.Clear();
+        addData.Clear();
+    }
+
 
     private void ReadMMF()
     {
+        ResetTable();
+
         //PieceTableを初期化
 
 
@@ -61,7 +70,7 @@ public partial class PieceTable
             }
             else if(indentPos == start)
             {
-                //改行のみ
+                //改行のみの行
                 pieceList.Add(new Piece(true));
                 lineData.Add(1);
                 start++;
@@ -104,19 +113,41 @@ public partial class PieceTable
         
     }
 
-    public async void SaveOnly()
+    
+
+    public async Task SaveOnly()
     {
+        //saveの実行を開始。
+
+        //LogChecker.Clear();
+        LogChecker.WriteLog("SaveStart__");
+
         await SaveFile();
+
+
+
+
         //描画画面は保持されるので再読み込み
-        ReadMMF();
+        //mmf.ReloadAccess();
+        //ReadMMF();
+
+        LogChecker.WriteLog("SaveFinish__");
     }
 
     private async Task SaveFile()
     {
-        //mmfを開放
-        mmf?.Dispose();
+        string path = GlobalFilePath.tempPath;
+        if (!File.Exists(path))
+        {
+            //ファイルがなければ作成する。
+            using (var fs = File.Create(path))
+            {
+                //空のファイルを作成
 
-        using (var fs = new FileStream(mmf.Path,
+            }
+        }
+
+        using (var fs = new FileStream(path,
              new FileStreamOptions
              {
                  Access = FileAccess.Write,
@@ -135,10 +166,15 @@ public partial class PieceTable
                 foreach(var line in lineSpan)
                 {
                     var pieceSpan = pieceList.AsSliceSpan(start, line);
+                    start += line;
                     foreach(var piece in pieceSpan)
                     {
                         Span<char> charSpan;
-                        if (piece.edit)
+                        if (piece.indention)
+                        {
+                            charSpan = Global_IndentionData.IndentionSpan;
+                        }
+                        else if (piece.edit)
                         {
                             charSpan = addData.AsSliceSpan(piece.start, piece.length);
                         }
@@ -157,7 +193,20 @@ public partial class PieceTable
 
         }
 
+
+        //mmfの接続を削除
+        //mmf.ShutAccess();
+
+        //書き込みが成功したらファイルを置き換える
+        /*
+        File.Replace(
+            sourceFileName: path,
+            destinationFileName: mmf.Path,
+            destinationBackupFileName: null
+        );
+        */
+
     }
 
-    
+
 }

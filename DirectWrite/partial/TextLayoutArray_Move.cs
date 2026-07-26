@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace writting_app.DirectWrite;
 
@@ -12,7 +13,7 @@ public partial class TextLayoutArray
 
     //Scrollから呼ばれる
     //より下側の要素を表示する
-    public bool CheckMoveDown(float paintLayoutsOrigin, out int layoutCount, out float sumHeight)
+    public bool CheckMoveDown(float layoutsOrigin, out int layoutCount, out float sumHeight)
     {
 
 
@@ -27,7 +28,7 @@ public partial class TextLayoutArray
 
 
         //layoutsOriginは負の値
-        float lower = standard_lower + paintLayoutsOrigin;
+        float lower = standard_lower + layoutsOrigin;
 
         //LogChecker.WriteLog("lower: " +lower);
 
@@ -111,7 +112,7 @@ public partial class TextLayoutArray
 
 
         //可能であれば描画要素を増やす。
-        int newLast = Math.Min(realLast + count, _size - 1);
+        int newLast = Math.Min(realLast + count, GetMaxSize() - 1);
 
 
 
@@ -119,7 +120,7 @@ public partial class TextLayoutArray
         //ここでrealLastを用いるのでnewLastが必要
         int disposeLength = Math.Max(
             0,
-            realLast + count - (_size - 1)
+            realLast + count - (GetMaxSize() - 1)
         );
 
 
@@ -164,7 +165,7 @@ public partial class TextLayoutArray
 
 
         //可能であれば描画要素を増やす。
-        int newLast = Math.Min(realLast + count, _size - 1);
+        int newLast = Math.Min(realLast + count, GetMaxSize() - 1);
 
 
 
@@ -172,7 +173,7 @@ public partial class TextLayoutArray
         //ここでrealLastを用いるのでnewLastが必要
         int disposeLength = Math.Max(
             0,
-            realLast + count - (_size - 1)
+            realLast + count - (GetMaxSize() - 1)
         );
 
 
@@ -199,16 +200,28 @@ public partial class TextLayoutArray
     {
         if(count == 0) return;
 
-        standard_index += count;
+        //Disposeと移動を必要とせずに格納できる数
+        int free = GetMaxSize() - (realLast + 1);
+
+        int insertCount = Math.Min(count, free);
+
+        int newLast = realLast + insertCount;
+
+        // 入りきらなかった数
+        int disposeLength = count - insertCount;
+
 
         //可能であれば描画要素を増やす。
-        int newLast = Math.Min(realLast + count, _size - 1);
+        //int newLast = Math.Min(realLast + count, _size - 1);
+
+
+
 
         //ここでrealLastを用いるのでnewLastが必要
-        int disposeLength = Math.Max(
-            0,
-            realLast + count - (_size - 1)
-        );
+        //int disposeLength = Math.Max(
+        //    0,
+        //    realLast + count - (_size - 1)
+        //);
 
         //現在のrealLast(含む)から、disposeLengthの分だけ前の要素をdispose
         if (disposeLength > 0)
@@ -221,22 +234,39 @@ public partial class TextLayoutArray
             }
         }
 
+        standard_index += disposeLength;
+
+        //
+        Array.Copy(_array, disposeLength, _array, 0, (realLast + 1) - disposeLength);
+
+
         realLast = newLast;
-        Array.Copy(_array, count, _array, 0, (realLast + 1) - count);
 
     }
 
 
     //改行時の移動
     //指定要素以下の要素を一つ後ろにずらす
-    //操作位置+1のindexを渡される
+    //操作位置+1(layoutを生成する位置)のindexを渡される
     public bool MoveWithLineBreak(int index)
     {
-        //0-((_size-1)-1)の範囲でなければreturn
-        if ((uint)index >= (uint)(_size - 1))
-            return false;
+        // 0から(realLast-1)ではない場合
+        //外でRebuild
+        //if (!((uint)index < (uint)(realLast)))
+         //   return false;
 
-        if(realLast == _size - 1)
+        if(index < 0)
+        {
+            standard_index++;
+            return false;
+        }
+        else if(index > realLast)
+        {
+            return false;
+        }
+
+
+        if(realLast == GetMaxSize() - 1)
         {
             _array[realLast].Dispose();
 
@@ -246,9 +276,55 @@ public partial class TextLayoutArray
             realLast++;
         }
 
-        Array.Copy(_array, index, _array, index + 1, (realLast - index)+1);
+        Array.Copy(_array, index, _array, index + 1, (realLast - index) + 1);
 
         return true;
+    }
+
+
+    //消える行のindexを受け取り、それ以降の要素を上に詰め、呼び出しもとで最下行を再生成
+    //trueを返したら最下行の再生成
+    public bool MoveWithDelete(LayoutArrayIndex layoutIndex)
+    {
+        int index = layoutIndex.index;
+
+        // 0から(realLast)ではない場合
+        //一応呼び出しもとより0でもない
+        if (!((uint)index <= (uint)(realLast)))
+            return false;
+
+        //参照が切れるindexだけ削除
+        _array[index].Dispose();
+
+
+        if (index == realLast)
+        {
+            //indexがrealLast
+
+            //移動は必要ない。realLastだけ生成
+
+            return true;
+        }
+
+
+
+
+
+        int moveLength = realLast - index;
+
+        Array.Copy(_array, index + 1, _array, index, moveLength);
+
+        //realLastが更新されたlineCountからはみ出している場合
+        if (realLast + standard_index == drawerSetting.lineCount)
+        {
+            realLast--;
+            return false;
+
+        }
+        else
+            return true;
+
+
     }
 
 

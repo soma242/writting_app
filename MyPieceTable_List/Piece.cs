@@ -72,6 +72,12 @@ public struct Piece
         this.length -= shrinkSize;
         return this;
     }
+    
+    public Piece Subtraction()
+    {
+        this.length --;
+        return this;
+    }
 
     public bool CheckEmpty()
     {

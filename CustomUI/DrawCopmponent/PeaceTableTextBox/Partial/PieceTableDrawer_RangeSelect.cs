@@ -14,14 +14,21 @@ public partial class PieceTableDrawer
         if (!rangeSelecting)
         {
             rangeSelecting = true;
+
+            /*
+            if (!selecting)
+                charIndex = GetCharIndex_NotSelecting();
+            */
+            //クリックされてから操作が入らないはずなので常にselectingでありcharIndexが有効のはず
             selectRange.SetStartPoint(new SelectPoint(currentLine, charIndex));
         }
+
 
         var layoutSpan = layoutArray.AsUsedSpan();
 
         int count = 0;
 
-        float layoutY = mousePos.Y;
+        float layoutY = mousePos.Y - paintLayoutsOrigin;
 
         //foreachの中でsetし、boolで成功を判断するが、foreachを抜けてしまった場合の警告がでるので一旦defaultに
         HitTestMetrics hit = default;
@@ -57,7 +64,6 @@ public partial class PieceTableDrawer
             count++;
 
         }
-
         if (succes)
         {
 

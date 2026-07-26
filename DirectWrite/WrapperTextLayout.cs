@@ -151,18 +151,21 @@ public readonly struct WrapperTextLayout
     {
         //参照をコピーしているので問題ない
         layoutInstance.MaxWidth = widthF;
+
     }
+
+
 
     public void Dispose()
     {
-        //これだとつかわれてないsharingが残り続ける
-        /*
+        
         if (sharing)
         {
+            
             //layoutInstance = null;
             return;
         }
-        */
+        
 
         //test
         var span = GetSpan();
@@ -212,8 +215,7 @@ public readonly struct WrapperTextLayout
         uint start = 0;
         uint length = (uint)textLength;
 
-        HitTestMetrics[] array = InternalGetHitMetrics(start, length, origin);
-        return (array, textLength);
+        return InternalGetHitMetrics(start, length, origin);
 
     }
     public (HitTestMetrics[], int) GetHitMetrics(uint start, Vector2 origin)
@@ -222,28 +224,27 @@ public readonly struct WrapperTextLayout
         //小中規模の配列の生成が高頻度で行われるはず。
         uint length = (uint)textLength - start;
 
-        HitTestMetrics[] array = InternalGetHitMetrics(start, length, origin);
-        return (array, (int)length);
+        return InternalGetHitMetrics(start, length, origin);
 
     }
-    public HitTestMetrics[] GetHitMetrics(Vector2 origin, uint length)
+    public (HitTestMetrics[], int) GetHitMetrics(Vector2 origin, uint length)
     {
         //内部で配列を生成している。PoolArrayで置き換える。
         //小中規模の配列の生成が高頻度で行われるはず。
         uint start = 0;
 
-        HitTestMetrics[] array = InternalGetHitMetrics(start, length, origin);
-        return array;
+        
+        return InternalGetHitMetrics(start, length, origin);
 
     }
 
-    public HitTestMetrics[] GetHitMetrics(uint start, Vector2 origin, uint length)
+    public (HitTestMetrics[], int) GetHitMetrics(uint start, Vector2 origin, uint length)
     {
         //内部で配列を生成している。PoolArrayで置き換える。
         //小中規模の配列の生成が高頻度で行われるはず。
 
-        HitTestMetrics[] array = InternalGetHitMetrics(start, length, origin);
-        return array;
+        (HitTestMetrics[] array, int arraySize) = InternalGetHitMetrics(start, length, origin);
+        return (array, arraySize);
 
     }
 
@@ -251,12 +252,14 @@ public readonly struct WrapperTextLayout
 
     //Voritceでは都度配列を生成しているため、PoolArrayで置き換える。
     //受取先でArrayPoolに対するreturn必須
-    internal HitTestMetrics[] InternalGetHitMetrics(uint start, uint length, Vector2 origin)
+    internal (HitTestMetrics[], int) InternalGetHitMetrics(uint start, uint length, Vector2 origin)
     {
         layoutInstance.HitTestTextRange(start, length, origin.X, origin.Y, null, out var actualHitTestMetricsCount);
 
+        int arraySize = (int)actualHitTestMetricsCount;
+
         //受取先でreturn必須
-        HitTestMetrics[] array = ArrayPool<HitTestMetrics>.Shared.Rent((int)actualHitTestMetricsCount);
+        HitTestMetrics[] array = ArrayPool<HitTestMetrics>.Shared.Rent(arraySize);
 
         if (actualHitTestMetricsCount != 0)
         {
@@ -264,7 +267,7 @@ public readonly struct WrapperTextLayout
 
         }
 
-        return array;
+        return (array, arraySize);
     }
 }
 

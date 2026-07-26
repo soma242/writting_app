@@ -22,7 +22,12 @@ public partial class PieceTableDrawer
 
         //TextLayoutArrayの再構築の重複を防ぎたい。
         //RebuildRangeを受け取って、buildFromPasteから生成したRebuildRangeと結合する。
-        bool need = PieceControlPrepareWithoutRebuild(out RebuildRange prepareRange);
+        //bool need = PieceControlPrepareWithoutRebuild(out RebuildRange prepareRange);
+        PieceControlPrepare();
+
+        int beforeLine = currentLine;
+        int beforePiece = currentPiece;
+        int beforeLineValue = table.lineData.GetControl();
 
         //LogChecker.Clear();
 
@@ -40,23 +45,41 @@ public partial class PieceTableDrawer
             //BuildFromPasteでfirstPieceが変更される前にキャッシュ
             int firstPieceIndex = firstPiece;
 
+            //table操作
             RebuildRange buildRange = BuildFromPaste(Clipboard.GetText());
+
+            IGetUndoKind pasteUndo = new PasteUndo(currentLine, currentPiece, beforeLine, beforePiece, beforeLineValue);
+            undoRedoStuck.PushUndoRequest(pasteUndo);
 
             //LogChecker.WriteLog("_prepareRangeStart:" + prepareRange.start + "_prepareRangeLength:" + prepareRange.length);
             //LogChecker.WriteLog("_buildRangeStart:" + buildRange.start + "_buildRangeLength:" + buildRange.length);
 
             //RebuildRangeの開始位置はどちらも同じはず。
+            /*
             if (need)
             {
 
                 buildRange = new RebuildRange(buildRange.start, Math.Max(prepareRange.length, buildRange.length));
             }
+            */
 
             LogChecker.WriteLog("_buildRangeStart:" + buildRange.start + "_buildRangeLength:" + buildRange.length);
 
+            //outで返す
             if(buildRange.length > 1)
             {
                 lineBreak = true;
+            }
+
+            int beforePieceCount = table.lineData[beforeLine];
+
+
+            if (layoutArray.CheckIndex(layoutArray.ConvertIndex(beforeLine)))
+            {
+                var content = table.GetLineSpanFromPiece(firstPieceIndex, beforePieceCount);
+                layoutArray.RebuildTextLayout(layoutArray.ConvertIndex(beforeLine), content);
+
+                RequestUpdataPosition();
             }
 
             //LayoutArrayに反映
@@ -64,23 +87,25 @@ public partial class PieceTableDrawer
             {
                 LogChecker.WriteLog("_RebuildRange");
                 int layoutIndex = correctRange.start - layoutArray.GetUpperLineIndex();
+                firstPieceIndex += beforePieceCount;
 
                 //ここで
                 var span = table.lineData.AsSliceSpan(correctRange.start, correctRange.length);
 
-                lock (layoutArray.gate)
-                {
-                    foreach (int line in span)
-                    {
-                        LogChecker.WriteLog("_lineLength:" + line);
-                        var content = table.GetLineSpanFromPiece(firstPieceIndex, line);
-                        layoutArray.RebuildTextLayout(layoutIndex, content);
 
-                        layoutIndex++;
-                        firstPieceIndex += line;
-                    }
+                foreach (int line in span)
+                {
+                    LogChecker.WriteLog("_lineLength:" + line);
+                    var content = table.GetLineSpanFromPiece(firstPieceIndex, line);
+                    layoutArray.RebuildTextLayoutWithoutDispose(new(layoutIndex), content);
+
+                    layoutIndex++;
+                    firstPieceIndex += line;
                 }
+
             }
+
+
 
             return true;
 
@@ -120,6 +145,21 @@ public partial class PieceTableDrawer
     }
 
 
+    public void CopyRangeRequest()
+    {
+
+
+        if (Interlocked.CompareExchange(ref awaiting, 1, 0) == 0)
+        {
+            //awaitingの値が0であり、1に変更した。
+
+            var wrapper = new TrackTask(CopyRangeAsync(), FinishAsync);
+            GlobalTaskTracker.tracker.Track(wrapper, "test");
+
+
+
+        }
+    }
 
 
     //アプリ内部の文字列をclipboardにコピーする。
@@ -390,9 +430,28 @@ public partial class PieceTableDrawer
 
     }
 
-    public void CopyRangeAndDelete()
+    public void CopyRangeAndDeleteRequest()
     {
-        CopyRangeAsync();
-        PieceControlPrepare();
+
+
+
+        if (Interlocked.CompareExchange(ref awaiting, 1, 0) == 0)
+        {
+            //awaitingの値が0であり、1に変更した。
+
+            var wrapper = new TrackTask(CopyRangeAsync(), DeleteAfterCopy);
+            GlobalTaskTracker.tracker.Track(wrapper, "test");
+
+
+
+        }
     }
+
+    private void DeleteAfterCopy()
+    {
+        PieceControlPrepare();
+        FinishAsync();
+    }
+
+
 }

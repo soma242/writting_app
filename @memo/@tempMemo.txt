@@ -81,7 +81,184 @@ PieceTableの操作ロジック検討
 				編集操作類をFIFO形式で順序実行	=>	現在の仕組みでは少し過剰にも感じる。
 				編集をロックする仕組みをsaveloadと共有し、その描画画面のみ編集を禁止。非同期処理中であると表示
 					一旦これに切り替えてみる。caret,scrollなどを格納するコンポーネントを増設して移行
+						caretTimerについて
+							caretの表示(Timerとbool)についてだけPTTBで運用して実際の描画はdrawerに委託。描画画面の切り替えを行ったタイミングできちんと確認する。
+
 				
 			
 
 
+
+drawerはファイルを開くときにpathをkeyとして重複していないかを確認する。
+
+
+
+
+参照される画面のプロパティ
+	TextLayoutArrayにおいて使用する画面のプロパティ
+		font
+			画面-描画画面の切り替えのタイミングで変化がないかチェックをいれてtextLayout再生成、追加生成の判断を行う。
+			fontは一元化しているので参照比較でいい。
+			内部処理で実際に使うのはformat。fontの参照は変更有無チェック、fontHeightの呼び出しに使用。
+			positionの移設を考えるとfontとformatがあればscreenSettingは不要。
+			関数呼び出し
+
+			=>	fontSetting(参照)を保持。
+				
+		画面サイズ
+			横幅
+				全てのtextLayoutのmaxWidth変更
+				関数呼び出し
+			縦
+				TextLayoutArrayのサイズ再計算
+				関数呼び出し				
+
+
+
+	drawerにおいて使用する画面のプロパティ
+		renderTarget
+
+	positionにおいて使用
+		caretTimer, Invalidiate
+			caretを移設する以上はdrawer側からrequestを行いたい。screenSettingにinterface
+
+	各valueの更新時にはsetされているものだけ更新出来ればいいので、純粋に画面から描画画面に流し込む。
+	
+
+
+	// font test
+		string fontText = "Meiryo";
+		float fontSize = 20f;
+		var font = new Font(fontText, fontSize);
+		var font2 = new Font(fontText, fontSize);
+		LogChecker.Clear();
+		LogChecker.WriteLog($"==1_2: {font==font2}, ==1_1: {font == font}, Equal1_2: {font.Equals(font2)}, Equal1_1{font.Equals(font)}");
+
+		//  == 1_2: False, == 1_1: True, Equal1_2: True, Equal1_1True
+		//  ==は参照比較、Equalsは値比較
+
+	//fontSetting test
+	    string fontText = "Meiryo";
+        int fontSize = 20;
+        var font = new FontSetting(fontSize, fontText);
+        var font2 = new FontSetting(fontSize, fontText);
+        LogChecker.Clear();
+        LogChecker.WriteLog($"==1_2: {font == font2}, ==1_1: {font == font}, Equal1_2: {font.Equals(font2)}, Equal1_1{font.Equals(font)}");
+        == 1_2: False, == 1_1: True, Equal1_2: False, Equal1_1True
+
+		//どちらも参照比較
+
+
+
+
+
+
+最近更新したファイルとして閉じたファイルを封入
+
+
+
+
+
+
+//drawerには非同期処理中であることを示す変数を追加。現時点ではint。
+	非同期処理の終了に応じて処理を実行。
+
+//taskをラップ。完了時に実行されるActionを委託。
+
+
+
+//初期表示位置は一番上のほうが自然だった
+
+
+
+スクロールバー
+	画面のheightfをもとに高さを決定、固定値の幅を設定したスクロールエリア
+	画面のheight及び、PieceTableの行数をもとに高さを設定、固定値の幅を設定したスクロールバー
+	全ての行を仮想化し、スクロールバーの位置はスクロールエリアを行数に応じて段階的に区切った位置の基準行に対応。
+
+
+
+
+Redo, Undo
+	必要な情報
+		変更を行ったpiece, list, 操作位置, layout更新が必要な行(line次元)
+	
+	対応操作
+		addChar, LineBreak, Paste, delete, back(, CopyWithDelete)
+
+	Undoの実行が行われる際はpieceTableの状態は実行後のはずなので細かく考える必要はないはず
+
+
+
+
+必要になったらindentionPieceに空白情報を格納して参照することで行頭インデントをできるはず。(firstPiece-1)を参照, 行頭インデントを塊として扱い、各種処理で最初に確認
+
+
+
+代入するref構造体の頭にrefをつければref構造体を受け取れた。現状ちゃんと動いている部分を置き換える予定なし
+
+
+layoutArray次元とline次元での引数の補正忘れが発生する。ラッパークラスで包んで混濁回避するべきかも
+
+
+
+
+
+範囲削除において
+	変更範囲と描画範囲を重ねてその範囲の再構築を行うことまでは出来ていたが、描画要素を上に詰めて、空いた分を埋める処理を追加するの忘れたまま使用していた。
+	やるべきこと
+		
+		生成すべき要素の範囲を返す。
+
+
+
+start位置は別に再構築(あるなら) endを考える必要はないはず(startと統合されるので)
+削除された部分の範囲(startを除く)を受け取る。描画範囲と被っている部分をdispose。下側に描画要素が残っているなら、移動を行う。realLastを調整し、空になった要素の範囲を返す。
+
+
+
+
+Redoについて
+	外側からUndoのPushが行われたタイミングでクリア
+	Redoを実行すると同時にUndoにPush。このPushは処理を分ける
+		=> Redoを生成する際に行われたUndoを内部に保持
+	PasteのUndoのタイミングでコピーを取ることを忘れないように
+
+	Redoをvalue, Undoをpairとして保持するwrapper
+		=> 参照が生存してしまうはずなのでダメ
+
+
+現状のUndoではsaveの前後で整合性が保てない
+	問題となるのはsave後にpieceTableを読み込みなおすため。これを実行するのは、ファイル自体を仮想メモリとして読み込んでいるため
+
+	改善案
+		閉じないsaveでは
+			pieceTableのスナップショットだけ取る
+			or
+			saveファイルの置き換えをしない
+		こととし、閉じるタイミングでsaveの反映を行う
+	
+	=>	ファイルの置き換えを実行せずに更新用のsaveデータ置き場に置いておく。閉じないsaveを実行したタイミングで、置き換えの予約をしておく
+
+
+
+
+
+
+
+
+ファイル管理画面
+	検索窓
+	ファイル作成
+	ファイル削除
+	フィルタ
+		作品(primaryKey)に応じて絞り込み可能に
+		複数の作品で同時に絞り込めるように(a || b)
+
+		作品 => タグの順で絞り込み 
+	作品
+	タグ付与
+	タグ削除
+	直近で閉じた10件程度へのクイックアクセス
+
+	並び順

@@ -9,10 +9,12 @@ using Vortice.DirectWrite;
 using Vortice.Mathematics;
 using writting_app.MessageInstance;
 using writting_app.MyPieceTable;
+using static System.Net.Mime.MediaTypeNames;
 using static System.Windows.Forms.VisualStyles.VisualStyleElement;
 
 namespace writting_app.CustomUI;
 
+/*
 internal class TextScreen : SplitContainer
 {
     private const int WM_EXITSIZEMOVE = 0x0232;
@@ -84,7 +86,7 @@ internal class TextScreen : SplitContainer
             content = get.instance;
             Panel2.Controls.Add(content);
         });
-        */
+        
         //disposables.Add(d);
         
     }
@@ -156,7 +158,7 @@ internal class TextScreen : SplitContainer
                 pub.Publish(screenSetting.screenIndex, new ReturnScreen());
             }));
         };
-        */
+        
 
         flow.Controls.Add(cmbFontSize);
     }
@@ -197,64 +199,5 @@ internal class TextScreen : SplitContainer
 
 
 }
+*/
 
-
-public class ScreenSetting
-{
-    public ScreenSetting(FontSetting fontSetting, int screenIndex) 
-    {
-        this.fontSetting = fontSetting;
-        fontHeight = font.Height;
-        this.screenIndex = new ScreenIndex(screenIndex);
-    }
-
-
-    public System.Drawing.Font font => fontSetting.font;
-
-    public FontSetting fontSetting { get; private set; }
-    public IDWriteTextFormat format => fontSetting.textFormat;
-
-    //内部実装でfontHeightFと同じ数値を丸めている。
-    public int fontHeight { get; private set; }
-    public int halfFontHeight => fontHeight / 2;
-
-    public float fontHeightF => font.GetHeight();
-    public float halfFontHeightF => font.GetHeight() * 0.5f;
-
-    public readonly ScreenIndex screenIndex;
-
-    //public readonly ScreenIndex 
-
-
-
-    public void FontSizeChange(int fontSize)
-    {
-        if (fontSize == fontSetting.fontSize)
-            return;
-
-        this.fontSetting = GlobalFontSetting.GetFont(fontSize);
-        fontHeight = font.Height;
-
-        var pub = GlobalMessagePipe.GetPublisher<ScreenIndex, ChangeScreenFont>();
-        pub.Publish(screenIndex, new ChangeScreenFont(fontHeight));
-
-    }
-
-
-}
-
-
-public readonly struct ScreenIndex : IEquatable<ScreenIndex>
-{
-    public readonly int index;
-
-    public ScreenIndex(int index)
-    {
-        this.index = index;
-    }
-
-    public bool Equals(ScreenIndex other) => other.index == index;
-
-    public override int GetHashCode() => index.GetHashCode();
-
-}

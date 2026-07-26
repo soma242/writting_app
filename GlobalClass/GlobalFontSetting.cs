@@ -60,7 +60,7 @@ public class FontHolder
         }
     }
 
-    //fontが存在しない場合に内部から呼ばれるので判定必要うなし
+    //fontが存在しない場合に内部から呼ばれるので判定必要なし
     private void FontAdd(int fontSize)
     {
 

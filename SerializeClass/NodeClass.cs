@@ -14,7 +14,7 @@ namespace writting_app;
 
 
 
-
+//UIに触るのでuiスレッドから
 public static class LogChecker
 {
     public static System.Windows.Forms.TextBox textBox = new System.Windows.Forms.TextBox();

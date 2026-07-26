@@ -20,11 +20,11 @@ public partial class TextLayoutArray
         ArraySizeInitialize(screenSize.Height);
 
         //画面自体の幅のキャストを繰り返さないために保存。
-        maxWidthF = (float)screenSize.Width;
+        //maxWidthF = (float)screenSize.Width;
 
         // //最後のindex(からbuildMargineLine戻した行)
         //構築した文章の最後の行のindex
-        int lastLineIndex = drawerSetting.lineCount - 1;
+        //int lastLineIndex = drawerSetting.lineCount - 1;
 
         //TextLayoutに対応するLineの最初のindex
         int startIndex;
@@ -32,10 +32,14 @@ public partial class TextLayoutArray
 
         //最後の行から少し戻した行と0の大きいほう
         //lineData(配列)のindexなので-は受け入れない
-        standard_index = Math.Max(0, lastLineIndex - ((_size - 1) / 2));
+        //standard_index = Math.Max(0, lastLineIndex - ((_size - 1) / 2));
         //index
-        realLast = lastLineIndex - standard_index;
+        //realLast = lastLineIndex - standard_index;
         //var span = AsUsedSpan();
+
+        standard_index = 0;
+
+        realLast = GetMaxSize()-1;
 
 
         return standard_index;
@@ -47,12 +51,79 @@ public partial class TextLayoutArray
 
     }
 
-    //内部要素のないTextLayout
-    public void RebuildTextLayout(int index)
+    //Disposeなどを既に済ませてある場合に使用
+    public void BuildTextLayout(int index)
     {
+        if ((uint)index >= (uint)GetMaxSize())
+        {
+            return;
+        }
+
+
+
+
+        if (index > realLast)
+            realLast = index;
+
+
+        LogChecker.WriteLog("realLast:" + realLast);
+
+
+        _array[index] = new WrapperTextLayout(blankLayout);
+    }
+    public void BuildTextLayout(int index, Span<char> content)
+    {
+        //LogChecker.WriteLog("RebuildTextLayout index:" + index);
+
+        if ((uint)index >= (uint)GetMaxSize())
+        {
+            LogChecker.WriteLog("_IndexOutOfLange");
+
+            return;
+        }
+
+        LogChecker.WriteLog("__contentLength:" + content.Length);
+
+
+        if (index > realLast)
+            //拡張。Disposeは行わない。
+            realLast = index;
+
+
+
+        if (content.Length == 0)
+        {
+            _array[index] = new WrapperTextLayout(blankLayout);
+        }
+        else
+        {
+            //LogChecker.WriteLog("realLast:" + realLast + "index:" + index + "realStart:" + realStart);
+
+
+            _array[index] = new WrapperTextLayout(content, screenSetting.format, new SizeF(maxWidthF, MaxHeight));
+        }
+
+        //float current = _array[index].GetHeight();
+
+        /*
+        if (CheckFloatChange(past, current))
+        {
+            RebuildCumulative(index);
+        }
+        */
+
+
+
+    }
+
+
+    //内部要素のないTextLayout
+    public void RebuildTextLayout(LayoutArrayIndex layoutIndex)
+    {
+        int index = layoutIndex.index;
         LogChecker.WriteLog("RebuildTextLayout index:" + index + "blank_");
 
-        if ((uint)index >= (uint)_size)
+        if ((uint)index >= (uint)GetMaxSize())
         {
             return;
         }
@@ -76,11 +147,14 @@ public partial class TextLayoutArray
 
     //currentLine - 上端indexからindexを算出しているので、_arrayの内側にあるかは未確定
     //上書きで使用する。要素をずらしたりする場合には使えない
-    public void RebuildTextLayout(int index, Span<char> content)
+    public void RebuildTextLayout(LayoutArrayIndex layoutIndex, Span<char> content)
     {
+        int index = layoutIndex.index;
+
+
         //LogChecker.WriteLog("RebuildTextLayout index:" + index);
 
-        if ((uint)index >= (uint)_size)
+        if ((uint)index >= (uint)GetMaxSize())
         {
             LogChecker.WriteLog("_IndexOutOfLange");
 
@@ -124,10 +198,12 @@ public partial class TextLayoutArray
 
 
     //要素のずらしなどを行うときに重複Disposeしないように使う
-    public void RebuildTextLayoutWithoutDispose(int index, Span<char> content)
+    public void RebuildTextLayoutWithoutDispose(LayoutArrayIndex layoutIndex, Span<char> content)
     {
 
-        if ((uint)index >= (uint)_size)
+        int index = layoutIndex.index;
+
+        if ((uint)index >= (uint)GetMaxSize())
         {
             LogChecker.WriteLog("_IndexOutOfLange");
 
@@ -158,9 +234,10 @@ public partial class TextLayoutArray
     public void RebuildTextLayoutWithoutDispose(int index)
     {
 
-        if ((uint)index >= (uint)_size)
+        if ((uint)index >= (uint)GetMaxSize())
         {
             LogChecker.WriteLog("_IndexOutOfLange");
+
 
             return;
         }
@@ -181,7 +258,7 @@ public partial class TextLayoutArray
     public int ChangeFontRebuild(float widthF, int Height)
     {
 
-        maxWidthF = widthF;
+        //maxWidthF = widthF;
 
         blankLayout?.Dispose();
         var blankSpan = GlobalDirectWriteFactory.blankSpan();

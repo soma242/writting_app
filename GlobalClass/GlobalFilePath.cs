@@ -20,6 +20,9 @@ public static class GlobalFilePath
     public static GlobalFilePathInstance instance { get; private set; } = new GlobalFilePathInstance();
 
     public static string docPath { get { return instance.docPath; } }
+    public static string tempPath { get { return instance.tempPath; } }
+    public static string errorPath { get { return instance.errorPath; } }
+
 
     public static string workDocPath { get { return instance.workDocPath; } }
 
@@ -93,12 +96,18 @@ public static class GlobalFilePath
 /// </summary>
 public class GlobalFilePathInstance
 {
+    //データ保存の位置
     public string docPath;
     public string workName;
     public string workDocPath;
 
     public string preWorkDocPath;
 
+    //ファイルセーブの一時置き場
+    public string tempPath;
+
+    //errorログ置き場
+    public string errorPath;
 
     //public int alignmentIndex { get => indexList.Add(); }
 
@@ -120,6 +129,8 @@ public class GlobalFilePathInstance
         string temp = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         //Path.Combineは結合する文字列の間に自動で/を挿入する /があると前が消える
         docPath = Path.Combine(temp, "writting_app");
+        tempPath = Path.Combine(docPath, "instance.txt");
+        errorPath = Path.Combine(docPath, "error.txt");
         workName = "";
     }
 

@@ -20,8 +20,62 @@
 
 
 
+//改行後に文字入力した際にエラーが発生。TextLayoutArray.GetRectPointの先のvortice内でのエラー。最初の数回は再現できたがその後発生しなくなった。留意。
+	改行=>文字入力=>改行の順序で発生。該当の処理をコメントアウトしたところ、paintにおけるforeachで問題発生。textLayoutArrayに問題発生しているとみてよさそう。
+	inner位置の確認で生じているため操作行での問題発生。
+	
+	=>Disposeの検討を行っていた時点でWrapperTextLayoutのsharingの場合の処理をコメントアウトして戻すの忘れていた。
 
 
 
 
 
+//入力後にmouseMoveを行うと処理落ち
+	内部処理をコメントアウトしたら落ちないのを確認
+		drawer.MouseMoveSelect
+
+			単一の論理行が複数行にわたっている場合にその複数行をまたぐと発生
+			問題が生じているのはpaintのタイミング
+
+	=> HitTestMetricsのspanを生成する際に何故か切り取りを行っていた。
+	周囲実装を確認したところ、arrayPoolを用いているため、実際に使用しているサイズに切り取る必要がある。これを行わない場合、以前に格納された部分が塗りつぶされてしまう
+	切り取る長さを適切に治した
+
+
+
+
+deleteでindentionを削除、続けて削除をしていくと、indentionを削除するタイミングで更新が行われない。
+	        ref int controlLine = ref lineData.GetAllocateFirstReference();において定義したcontrolLineに変更を行った際に、反映されてない
+
+
+
+
+
+addChar=>rangeRemove=>undo=>undoを行うとエラー addDataのindexOutofRange
+	rageRemoveのpieceの中間部分削除実装において結合をさぼっていたため、addCharのUndoにおいてlengthがマイナスになってしまっていた
+
+
+
+//deleteのundoで改行しなおした後にdeleteを行うとその行が消える。その後にscrollすると以降の行が全て消えたので恐らくindentionとline周りの不整合が生じている
+	firstPieceとlineの値は確認したが不整合はなさそうだった
+	layoutArray.CheckMoveDownでrealLastを変更していそう
+	lineDataの行数が9になっている
+	undoしたタイミングでは正しい
+
+	=>tempAllocateの初期に設定したallocate配列の生成に使用するサイズがCountではなく_sizeになったままだった
+
+
+
+//rangeRemoveを試していると稀に操作行が更新されないことがある。
+	更新処理自体は実行されている
+
+	=>layoutArrayIndexを引数に取ったタイミングで間違えてline次元のindexを渡してしまっていた
+
+
+rangeRemoveをredoしたタイミングで移動する要素の間違いがある
+       重複範囲の終わりが描画範囲の終わりではない場合の処理を確認
+
+
+
+selectPoint
+	生成した時に取った

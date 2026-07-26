@@ -1,117 +1,325 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Text;
+using Vortice.Mathematics;
 using writting_app.DirectWrite;
+
 
 namespace writting_app.CustomUI.PeaceTableTextBox;
 
 public partial class PieceTableDrawer
 {
-    //PieceTableTextBoxから呼び出し
+    //caretが描画範囲に存在しない場合に操作などが行われた際に描画の範囲を調整する。
 
-    //操作の実行時画面内に操作位置がない場合に呼び出されて、操作位置をもとに描画範囲を再設定する。
-    // => 判定をしてから呼び出される。
+    float y;
 
-    // textbox内部での論理y及びlayoutArray内部のデータ変更を実行する。
+    //Origin位置のみに触るため、既に存在する描画位置内部での移動がある場合はinnerを更新してから呼ぶ
     public void DrawRangeOffset()
     {
-        //drawer.currentLineで現在の選択行を取得している
-        int rangeStartIndex = GetControlLineIndex();
 
-        //  standardIndexと確認して、同一なら (standardIndexが操作行である。) ばLayoutの変更はせずに位置だけ変える。
-
-        //　=> layout内(実際に表示されている)とdrawer内(現在の選択行)を比較
-
-        if(rangeStartIndex == layoutArray.standard_index)
+        if (!caretValid)
         {
-            //選択行が
-            //layoutarrayの基準行と同一
+            //選択位置がlayoutArray内部に存在しない
 
-            //位置の調整のみで済む
-            //innerYを返して終了
-            //layoutArrayには触れない
-
-            //drawer.selectingを確認して現在の行内での選択位置がpiece基準か文字数基準かを確認し、layout内部での位置を取得。
-            //  => drawer.GetInnerPointでやりたいことできるので流用。しいて言えば必要なのはfloatなのでちょい余分。内部実装的にはあまり意味ないはずだけど暇あれば整合性確認してy位置のみ取得するoverloadを作ってもいい
-            float innerY = GetInnerPoint().Y;
-
-
-
-        }
-        else if (layoutArray.GetBoolContain(rangeStartIndex))
-        {
-            //layoutarray内のデータに含まれている
-            //基準行ではない(else前で処理している。)
-
-            //基準行を選択行に切り替えて位置の調整。
-
-        }
-        else
-        {
-            //選択行がlayoutArray内にない場合
-
-
+            //再生成すればいい
+            SetStandardLayout(currentLine);
 
         }
 
-
-
-
-
-
-
-
-
-
-
-
-
-        //生成するtextLayoutと現在キャッシュしているものに重複があるなら使いまわす。
-        // layoutArrayに基準indexを渡し、その値をもとにlayoutArray内で構築範囲を決定、realLastの調整(Dispose含む)
-        // 渡された範囲をもとにtextLayout構築を実行
-
-        //　範囲の開始: controlLine, 終了: Math.Min(controlLine + (_size-1), table.pieceList.Count -1), 長さ: 終了-開始 + 1
-
-        int rangeEndIndex = Math.Min(rangeStartIndex + (layoutArray.GetArraySize() - 1), table.pieceList.Count - 1);
-        int rangeLength = rangeEndIndex - rangeStartIndex + 1;
-
-        if(layoutArray.TryGetCrossRangeWithDispose(new LayoutRange(rangeStartIndex, rangeLength), out LayoutRange crossRange))
+        //基準位置に合わせても、一論理行が画面を埋めている場合に下側になる可能性がある。
+        else if (caretOuter)
         {
-            //使いまわせるlayoutがある
-            //使いまわせる部分の範囲を受け取っている。(layoutArray次元)
+            //選択位置はlayoutArrayの内部に存在するが画面内部に存在しない
+            // !caretValidの時は変更が行われないので else ifを変えることがあれば留意
 
-            if (rangeStartIndex == crossRange.start)
+            //表示が行われるように位置を移動して、MoveUp(Down)Checkerで必要なlayout変更を実行する
+
+            y = caretPos.Y;
+            LogChecker.Clear();
+            LogChecker.WriteLog($"y:{y}");
+
+            //newCaretY < 0 || newCaretY + caretRect.Height > screenData.heightF;
+
+            if (y < 0)
             {
-                //開始が同じ
-                if (rangeLength == crossRange.length) 
-                {
-                    //完全に同一の範囲
-                    // => 位置の調整のみすればよい
 
-                    //innerYを返して終了
+                float move = (y * -1f);
+                scrollY -= move;
+                if (MoveUpChecker(paintLayoutsOrigin, out float offset))
+                {
+                    scrollY += offset;
+                    //内部でlock
+                    //paintLayoutsOrigin = drawer.virtualSumHeight - scrollY;
                 }
 
-                //開始が同じで終わりが違う
+                float layoutOrigin = GetCurrentLayoutOrigin();
 
-                //使いまわせない部分のlayoutを破棄(Dispose)する
-                //使いまわせる部分のlayoutをずらす
-                //使いまわせない部分のlayoutを新規生成する
+                UpdateLayoutOriginPosition(layoutOrigin);
+                ReflectionCaretRect_Origin();
+
+                return;
+
+            }
+
+            //画面より下の場合は後に処理
+        }
+
+        y = caretPos.Y;
+
+        if (y + caretRect.Height >= screenData.heightF)
+        {
+
+            //caretOuterで画面外、!caretValidで変更後に画面外、操作位置が中途半端に隠れている場合
+            //以上の全てを処理したいのでここで処理
+
+            //LogChecker.Clear();
+            LogChecker.WriteLog($"scrollY:{scrollY}");
+
+
+            //yはcaretの左上なので単体だと問題
+            //移動量が微妙なので思いつくまで*1.5fしておく
+            //数例でテストした感じでは異なるfontSizeでも上手くいく
+            float move = (y + caretRect.Height * 1.5f) - screenData.heightF;
+            scrollY += move;
+
+
+            if (MoveDownChecker(paintLayoutsOrigin, out float offset))
+            {
+                //LogChecker.WriteLog("_offset:" + offset);
+                scrollY -= offset;
+                //内部でlock
+                //paintLayoutsOrigin = drawer.virtualSumHeight - scrollY;
+            }
+
+            LogChecker.WriteLog($"scrollY:{scrollY}");
+
+            float layoutOrigin = GetCurrentLayoutOrigin();
+
+            UpdateLayoutOriginPosition(layoutOrigin);
+            ReflectionCaretRect_Origin();
+        }
+
+
+    }
+
+
+
+
+
+
+
+    //ScrollBar
+
+    const float scrollBarWidthF = 10f;
+
+    //PTTB側から、クリック位置のyがスクロールバー矩形と重なっているかの判定を行いたい。
+    //スクロールバーのy位置と縦幅をキャッシュするかどうか
+    //  依存する対象が画面の縦幅とlineDataの要素数。縦幅の変更時に反映するのは簡単。要素数変化にactionなりでイベント紐づけしてもいいが、あまり整っていないように感じる
+    //  テストしてみた結果、int=>float(single)へのキャストなら1000回行っても15n程度のロスなので都度キャストでよさそう。
+
+    //分割した一つ当たりのサイズ
+    private float stairsSizeF => screenData.heightF / (float)table.lineCount;
+    private float scrollBarHeightF => stairsSizeF * 10f;
+
+
+    //クリック位置がスクロールバーならmouseMoveによる位置移動、それ以外ならクリック位置への位置移動からmouseMoveによる位置移動
+    public bool GetClickScrollBar(float y)
+    {
+        float stairsPosF = (float)layoutArray.standard_index * stairsSizeF;
+
+        //stairsPosFより大きく、+scrollBarHeightより小さい
+        return y >= stairsPosF && stairsPosF + scrollBarHeightF >= y;
+    }
+
+    //クリック位置のyを受け取って基準位置を決定、layoutArrayの内部要素の変更を実装。
+    
+    public void PaintScrollBar()
+    {
+        //スクロールエリアのrect
+        //float x = screenData.widthF - scrollBarWidthF;
+        //float y = 0f;
+        //float width = scrollBarWidthF;
+        //float height = screenData.heightF;
+        //Rect scrollArea = new Rect(x, y, width, height);
+
+
+        //分割された中の何番目か
+        int stairsPos = layoutArray.standard_index;
+        float stairsPosF = (float)stairsPos * stairsSizeF;
+
+        float x = screenData.widthF;
+        float y = stairsPosF;
+        float width = scrollBarWidthF;
+        float height = scrollBarHeightF;
+
+        Rect scrollBar = new Rect(x, y, width, height);
+
+
+        _renderTarget.FillRectangle(in scrollBar, _scrollBrush);
+    }
+
+
+    public void ScrollBarMove(float y)
+    {
+        if (awaiting == 1)
+            return;
+
+        int stairsPoint =(int)(y / stairsSizeF);
+
+        LogChecker.WriteLog($"stairsPoint: {stairsPoint}");
+        SetStandardLayout(stairsPoint);
+
+    }
+
+    public void SetStandardLayout(int index)
+    {
+        //指定行が存在しない場合は無効
+        if ((uint)index >= (uint)table.lineCount)
+            return;
+        //現在の基準位置と同一ならば無効
+        else if (index == layoutArray.standard_index)
+            return;
+
+        //使用するのはstartとlength
+        // endは実際のindexではなく、startとlengthを足したものとして代用。
+
+        //生成する範囲はindexをstart, lengthを長さとする。
+        int length = Math.Min(layoutArray._size, table.lineCount - index);
+        int endS = index + length;
+
+        int newRealLast = length - 1;
+
+        //現在のlayoutArrayに収まっている範囲(line次元)
+        int currentStart = layoutArray.standard_index;
+        int currentLength = layoutArray.realLast + 1;
+        int currentEndS = currentStart + currentLength;
+
+        //line次元での重複部分の最初のindex
+        int overlapStart = Math.Max(index, currentStart);
+        int overlapEnd = Math.Min(endS, currentEndS);
+
+        int overlapLength = Math.Max(overlapEnd - overlapStart, 0);
+
+
+        
+
+        if(overlapLength > 0)
+        {
+            //重複部分が存在する
+
+            //完全一致は最初にreturnしている
+            //基本的にsizeは同じで、違う場合は最後の部分の時だけ
+            //部分一致
+            //  基準要素以外に新しい基準要素が含まれている   overlapStart == index
+            //      => 基準要素から、重複していない分の要素をDispose。新しい基準要素とその後ろ側の要素を前に持ってくる。必要になる残りの要素を生成
+            //  基準要素が更新後に基準でない要素になる overlapStart  currentStart
+            //      => overlapEndを開始位置とする要素をDispose。
+
+
+            // 012345 current
+
+            // 123456 overlapStart == index
+            // n01234 
+
+            if (overlapStart == index)
+            {
+                //新しい基準要素が重複部分の始まり
+
+                // 重複部分の移動とそれ以外のdispose
+                //layoutArray次元
+                LayoutRange overlapAfter = new LayoutRange(overlapStart - standardIndex, overlapLength);
+                layoutArray.OverlapAfter(overlapAfter, newRealLast);
+
+                //LogChecker.WriteLog($"index: {index}, ");
+
+
+                //残りの部分のlayout生成。
+                int buildStart = index + overlapLength;
+                int buildLength = length - overlapLength;
+
+                int layoutPoint = buildStart - standardIndex;
+
+                RangeRebuildWithoutDispose(buildStart, buildLength, layoutPoint);
+
+
+
 
             }
             else
             {
-                //開始が等しくない => 終わりが同じ
+                //元の基準要素が重複部分の始まり
+
+                //元の基準要素からoverlapLength個の要素を使いまわす
+                //純粋に使いまわせる個数
+
+
+
+                // 重複部分の移動とそれ以外のdispose
+                layoutArray.OverlapPre(overlapLength, newRealLast);
+
+
+                int buildStart = index;
+                int buildLength = length - overlapLength;
+
+
+                int layoutPoint = 0;
+
+                RangeRebuildWithoutDispose(buildStart, buildLength, layoutPoint);
+
             }
+
+        }
+        else
+        {
+            //重複部分が存在しない。
+            //全てをdisposeして再生成
+            LogChecker.Clear();
+            LogChecker.WriteLog("not overlap");
+
+            layoutArray.NothingOverlap(newRealLast);
+
+            int buildStart = index;
+            int buildLength = length;
+
+            int layoutPoint = 0;
+
+            RangeRebuildWithoutDispose(buildStart, buildLength, layoutPoint);
+
+
         }
 
-        // 範囲の交差を確認、交差位置は上端か下端を含んでいるはずなのでlayoutの再配置と生成に分けて実行する。
-        //　=> rangeのstartとrangeStartIndexを比較
+        layoutArray.SetStandardIndex(index);
+        scrollY = 0;
 
-    
-        //交差範囲を受け取り、それ以外のlayoutをDispose、realLastの反映を先に行い、交差範囲の位置をずらし、残りのlayoutをただ生成する。
-        //  => 交差範囲をDisposeしないため
+        //移動後に所属するlayoutの基準位置を獲得
+        float layoutOrigin = GetCurrentLayoutOrigin();
+        //移動後のlayout内部での位置を獲得
+        Vector2 point = GetInnerPoint();
 
 
-        // controlLine の基準index及び内部位置をもとにscroll位置に反映するための座標を作って返す
+        UpdateLayoutOriginPosition(layoutOrigin);
+        UpdateLayoutInnerPosition(point);
+        ReflectionCaretRect_Inner();
+
     }
+
+    //buildを行う最初の行のindex、長さ、最初のlayoutのindexを受け取ってlayoutを再生成する。
+    private void RangeRebuildWithoutDispose(int buildStart, int buildLength, int layoutIndex)
+    {
+        int piecePoint = GetFirstPiece(buildStart);
+        var lineSpan = table.lineData.AsSliceSpan(buildStart, buildLength);
+
+
+        foreach (var line in lineSpan)
+        {
+            var charSpan = table.GetLineSpanFromPiece(piecePoint, line);
+
+            layoutArray.RebuildTextLayoutWithoutDispose(new(layoutIndex), charSpan);
+
+            piecePoint += line;
+            layoutIndex++;
+        }
+    }
+
 }

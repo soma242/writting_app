@@ -81,7 +81,7 @@ public partial class TempAllocateList<T>
         else
         {
             //tempから切り取って返す
-            return TempAllocateSpan(spanStart - mainCount, length);
+            return TempAllocateSpan(spanStart - mainCount + _tempStart, length);
         }
     }
 
@@ -218,6 +218,7 @@ public partial class TempAllocateList<T>
         }
         else
         {
+            //alocatingを行っている
             if ((uint)(start + length) > (uint)Count)
             {
                 //ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();

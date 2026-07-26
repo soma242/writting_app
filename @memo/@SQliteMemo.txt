@@ -1,0 +1,59 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+SQLiteから絞り込みをして対象のpathを表示する
+
+お気に入りをid登録してすぐ抜き出せるように
+
+並び替えも
+
+
+
+
+
+
+
+
+
+
+
+SQLite
+///Table構成
+	CREATE TABLE IF NOT EXISTS filePath (
+	id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+	path TEXT NOT NULL UNIQUE
+	);
+
+	CREATE TABLE IF NOT EXISTS fileTag(
+	tagID INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+	tag TEXT NOT NULL UNIQUE
+	);
+
+	//	filePathとfileTagのテーブルのprimaryKeyをもとに対応させる
+	CREATE TABLE IF NOT EXISTS tagData(
+	FileID INTEGER NOT NULL,
+	TagID INTEGER NOT NULL,
+	PRIMARY KEY (FileId, TagId)
+
+	FOREIGN KEY (FileID) REFERENCES filePath(id),
+	FOREIGN KEY (TagID) REFERENCES fileTag(tagID)
+	);
+
+///index作成。indexの内容はまだ未定
+	CREATE INDEX idx_file_path
+	ON filePath(path);
+
+
+
+

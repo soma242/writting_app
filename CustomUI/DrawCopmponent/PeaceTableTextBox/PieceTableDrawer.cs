@@ -24,6 +24,11 @@ public partial class PieceTableDrawer
 
     private IDWriteTextLayout conversionLayout;
 
+    //バックグラウンドでの非同期処理の実行中に不整合を起こさないために編集を禁止する。
+    //非同期処理中は専用のlayoutを画面上に表示
+    //1のとき処理中
+    private int awaiting;
+
 
     //操作位置の変更中(操作位置を変更してからまだ操作をしていない)
     // => pieceやlineの分割(allocate)を行っていない。
@@ -48,9 +53,9 @@ public partial class PieceTableDrawer
     //現在の行内の最初のpiece
     private int firstPiece;
 
+    //0行目の行頭が選択位置の場合は-1
     private int currentPiece;
-    //pieceがさしているcharの何番目か
-    //private int currentPiecePos;
+
 
 
     //範囲選択の実行中かのbool。
@@ -60,6 +65,10 @@ public partial class PieceTableDrawer
     //選択開始位置と終了位置を保持し、
     private SelectPointHolder selectRange;
 
+
+
+    private TempAllocateList<Piece> PieceList => table.pieceList;
+    private TempAllocateList<int> LineData => table.lineData;
 
 
     public int lineCount => table.lineCount;
@@ -77,10 +86,14 @@ public partial class PieceTableDrawer
     private ID2D1SolidColorBrush? _brush => renderData.brush;
     private ID2D1SolidColorBrush? _backBrush => renderData.backBrush;
     private ID2D1SolidColorBrush? _selectBackBrush => renderData.selectBackBrush;
+    private ID2D1SolidColorBrush? _scrollBrush => renderData.scrollBrush;
 
     private const float maxHeightF = 2048f;
     private const int maxHeight = 2048;
     private DirectRender renderData;
+
+
+    private FontSetting fontMatch;
 
     /// <summary>
     /// 
@@ -98,12 +111,14 @@ public partial class PieceTableDrawer
         table = new PieceTable();
         int drawerIndex = GlobalIndexList.GetDrawerIndex();
         drawerSetting = new DrawerSetting(drawerIndex, table);
+        fontMatch = screenSetting.fontSetting;
 
 
         layoutArray = new TextLayoutArray(64, screenSetting, drawerSetting);
 
 
         selecting = false;
+        rangeSelecting = false;
 
         //引数いらない部分
         currentLine = 0;
@@ -154,7 +169,7 @@ public partial class PieceTableDrawer
 
         {
             //standardが0でかつ、pieceが0の場合
-            layoutArray.RebuildTextLayout(0);
+            layoutArray.RebuildTextLayout(new(0));
             return;
 
 
@@ -167,15 +182,16 @@ public partial class PieceTableDrawer
         //LogChecker.WriteLog(lineSpan.Length);
         for (int i = 0; i < lineSpan.Length; i++)
         {
+            //lineSpanの切り取りにlayoutArrayを用いている
             
             var content = table.GetLineSpanFromPiece(pieceIndex, lineSpan[i]);
             if (content.Length == 0)
             {
-                layoutArray.RebuildTextLayout(i);
+                layoutArray.RebuildTextLayout(new(i));
             }
             else
             {
-                layoutArray.RebuildTextLayout(i, content);
+                layoutArray.RebuildTextLayout(new(i), content);
 
             }
             pieceIndex += lineSpan[i] ;
@@ -209,8 +225,8 @@ public partial class PieceTableDrawer
             {
                 var content = table.GetLineSpanFromPiece(firstPieceIndex, lineSpan[i]);
 
-                layoutArray.RebuildTextLayout(index + i, content);
-                firstPieceIndex += i;
+                layoutArray.RebuildTextLayout(new(index + i), content);
+                firstPieceIndex += lineSpan[i];
             }
         }
 
@@ -305,9 +321,9 @@ public partial class PieceTableDrawer
         this.renderData = renderData;
     }
 
-    public void SetWidthF(float widthF)
+    public void SetWidthF()
     {
-        layoutArray.SetMaxWidth(widthF);
+        layoutArray.SetMaxWidth();
     }
 
     public void SetHeight(int height)
@@ -338,7 +354,7 @@ public partial class PieceTableDrawer
                 var content = table.GetLineSpanFromPiece(firstPieceIndex, lineSpan[i]);
 
                 //index+i
-                layoutArray.RebuildTextLayout(lauoutIndex+i, content);
+                layoutArray.RebuildTextLayout(new(lauoutIndex + i), content);
                 firstPieceIndex += lineSpan[i];
             }
             
@@ -358,13 +374,16 @@ public partial class PieceTableDrawer
 
     //マウスホイールによる移動
 
-    public bool MoveDownChecker(float paintLayoutsOrigin, out float offset)
+    public bool MoveDownChecker(float layoutsOrigin, out float offset)
     {
         offset = 0f;
         lock (layoutArray.gate)
         {
-            if (layoutArray.CheckMoveDown(paintLayoutsOrigin, out int layoutCount, out float sumHeight))
+            if (layoutArray.CheckMoveDown(layoutsOrigin, out int layoutCount, out float sumHeight))
             {
+                //基準要素の最下位置が画面外にある。
+                // disposeするべき要素の数とそれらの累積高さを獲得
+
                 //trueの時点で、floatは0でない。
                 offset = sumHeight;
 
@@ -417,7 +436,7 @@ public partial class PieceTableDrawer
                     LogChecker.WriteLog("_after realLast" + layoutArray.realLast);
                     //
 
-                    layoutArray.RebuildTextLayoutWithoutDispose(layoutIndex + i, content);
+                    layoutArray.RebuildTextLayoutWithoutDispose(new(layoutIndex + i), content);
 
                     firstPieceIndex += item;
                     i++;
@@ -434,19 +453,24 @@ public partial class PieceTableDrawer
 
     }
 
-    public bool MoveUpChecker(float paintLayoutsOrigin, out float sumHeight)
+    public bool MoveUpChecker(float layoutsOrigin, out float sumHeight)
     {
         sumHeight = 0f;
 
         lock (layoutArray.gate)
         {
-            if (paintLayoutsOrigin > 0)
+           
+            if (layoutsOrigin > 0)
             {
+                //  基準layoutの最上位置が画面最上位置より下にある。
+                //  => 上に新たなlayoutを生成する必要がある。
+
                 LogChecker.WriteLog("_OnMoveUpChecker");
 
 
                 //現在の最上要素の行index
                 int lineIndex = layoutArray.standard_index;
+                //その最初のpiece
                 int firstPieceIndex = GetFirstPiece(lineIndex);
                 //- table.lineData[lineIndex];
 
@@ -483,12 +507,13 @@ public partial class PieceTableDrawer
                     count++;
 
 
-                } while (paintLayoutsOrigin - sumHeight > 0);
+                } while (layoutsOrigin - sumHeight > 0);
 
                 //LogChecker.Clear();
                 LogChecker.WriteLog("count" + count);
                 LogChecker.WriteLog("_stackSize" + layoutArray.stackSize);
 
+                //countをもとにDispose、拡張、生成したlayoutのsetを実行。
                 layoutArray.MoveUp(count);
 
                 LogChecker.WriteLog("lastIndex" + layoutArray.realLast);
@@ -510,10 +535,45 @@ public partial class PieceTableDrawer
         LogChecker.WriteLog("CheckArraySize"+ layoutArray.realLast);
     }
 
-    public void SaveText()
+    public void SaveRequest()
     {
-        //mmfを開放
+        
+
+        if (Interlocked.CompareExchange(ref awaiting, 1, 0) == 0)
+        {
+            //awaitingの値が0であり、1に変更した。
+
+            /*
+            if (!selecting)
+            {
+                selecting = true;
+                charIndex = GetCharIndex_NotSelecting();
+
+            }
+            */
+
+            var wrapper = new TrackTask(table.SaveOnly(), FinishAsync);
+            GlobalTaskTracker.tracker.Track(wrapper, "test");
+
+
+
+        }
         //データをファイルに保存
+        // 一時保存用のファイルに保存を実行。成功したら置き換え
+
+        // awaitingの変更があるのでできればActionはdrawerから。
+        // awaitingの変更
+        //  関連する構造を確認して必要なら選択行と選択文字数からpiece位置の再取得。
+
+    }
+
+
+
+    private void FinishAsync()
+    {
+
+        awaiting = 0;
+
     }
 
 

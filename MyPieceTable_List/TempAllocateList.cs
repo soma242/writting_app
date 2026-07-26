@@ -3,6 +3,7 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Text;
+using Vortice.Direct2D1;
 using Vortice.Direct2D1.Effects;
 
 namespace writting_app.MyPieceTable;
@@ -93,32 +94,42 @@ public partial class TempAllocateList<T>
         //分割するひとつ前のindexを受け取ってくる
         int allocateIndex = index + 1;
 
-        if ((uint)allocateIndex > (uint)_size)
+        //allocateIndex(allocateの開始) が現在の最後のindex以上
+        if ((uint)allocateIndex >= (uint)Count)
         {
             return;
         }
 
         //元arrayから切り取る長さ
-        int newSize = _size - allocateIndex;
+        int newSize = Count - allocateIndex;
 
         //ArrayPoolから借りたら必ずtrueにする
         if (_allocating)
         {
+            if (index == _size - 1)
+                return;
 
+            //一度allocate部分をmainにコピー
+            var content = new Span<T>(_tempAllocate, _tempStart, _tempSize - _tempStart);
+            var target = new Span<T>(_items, _size, _tempSize);
+            content.CopyTo(target);
+
+
+            _tempStart = 0;
 
             //newSizeが現在の配列内に収まる長さなら
             if ((uint)newSize < (uint)_tempAllocate.Length)
             {
                 //現在の配列が許容できるならそのまま残す
                 var contentSpan = new Span<T>(_items, allocateIndex, newSize);
-                AllocateSpan(contentSpan);
+                Allocate_WithSpan(contentSpan);
             }
             else
             {
                 ArrayPool<T>.Shared.Return(_tempAllocate);
                 _tempAllocate = ArrayPool<T>.Shared.Rent(newSize);
                 var contentSpan = new Span<T>(_items, allocateIndex, newSize);
-                AllocateSpan(contentSpan);
+                Allocate_WithSpan(contentSpan);
             }
         }
         else
@@ -126,7 +137,7 @@ public partial class TempAllocateList<T>
             _allocating = true;
             _tempAllocate = ArrayPool<T>.Shared.Rent(newSize);
             var contentSpan = new Span<T>(_items, allocateIndex, newSize);
-            AllocateSpan(contentSpan);
+            Allocate_WithSpan(contentSpan);
         }
 
         RemoveRange(index);
@@ -139,7 +150,7 @@ public partial class TempAllocateList<T>
         int allocateIndex = index + 1;
 
         //_sizeはindex次元で最後尾+1
-        if ((uint)allocateIndex > (uint)_size)
+        if ((uint)allocateIndex >= (uint)Count)
         {
             return;
         }
@@ -147,26 +158,51 @@ public partial class TempAllocateList<T>
         //元arrayから切り取る長さ
         //_tempAllocateに要求するサイズ
         //一つ追加しているので ArrayPoolから借りるときには+1
-        int newSize = _size - allocateIndex;
+        int newSize = Count - allocateIndex;
 
         //ArrayPoolから借りたら必ずtrueにする
         if (_allocating)
         {
+            if (index == _size - 1)
+            {
+                if(_tempStart > 0)
+                {
+                    //_tempAllocateの前側に利用可能なindexが存在する
+                    _tempStart--;
+                    _tempAllocate[_tempStart] = splitData;
+                }
+                else
+                {
 
+                    Array.Copy(_tempAllocate, 0, _tempAllocate, 1, _tempSize);
+                    _tempAllocate[0] = splitData;
+                    _tempSize++;
+                }
+
+                return;
+            }
+
+            //一度allocate部分をmainにコピー
+            var content = new Span<T>(_tempAllocate, _tempStart, _tempSize - _tempStart);
+            var target = new Span<T>(_items, _size, _tempSize);
+            content.CopyTo(target);
+
+
+            _tempStart = 0;
 
             //newSizeが現在の配列内に収まる長さなら
             if ((uint)newSize < (uint)_tempAllocate.Length)
             {
                 //現在の配列が許容できるならそのまま残す
                 var contentSpan = new Span<T>(_items, allocateIndex, newSize + 1);
-                AllocateSpan(1,contentSpan);
+                Allocate_WithSpan(1,contentSpan);
             }
             else
             {
                 ArrayPool<T>.Shared.Return(_tempAllocate);
                 _tempAllocate = ArrayPool<T>.Shared.Rent(newSize+1);
                 var contentSpan = new Span<T>(_items, allocateIndex, newSize);
-                AllocateSpan(1, contentSpan);
+                Allocate_WithSpan(1, contentSpan);
             }
         }
         else
@@ -174,7 +210,7 @@ public partial class TempAllocateList<T>
             _allocating = true;
             _tempAllocate = ArrayPool<T>.Shared.Rent(newSize + 1);
             var contentSpan = new Span<T>(_items, allocateIndex, newSize);
-            AllocateSpan(1, contentSpan);
+            Allocate_WithSpan(1, contentSpan);
         }
 
         _tempAllocate[0] = splitData;
@@ -206,7 +242,59 @@ public partial class TempAllocateList<T>
         ArrayPool<T>.Shared.Return(_tempAllocate);
         _tempAllocate = _zeroArray;
         _tempSize = 0;
+        _tempStart = 0;
     }
+
+    //Undoにおけるallocateではdisposeとallocateを分けて使用してしまうと、連続した操作の場合にallocateをdisposeして再度同じ位置にallocateする可能性がある。
+    //操作位置の変更があった場合にのみdisposeする
+    public void AllocateWithDispose(int index)
+    {
+
+        //分割するひとつ前のindexを受け取ってくる
+        int allocateIndex = index + 1;
+
+        if ((uint)allocateIndex >= (uint)Count)
+        {
+            //allocateIndex(allocateの開始) が配列全体における現在の最後のindexか、それより後
+
+            //分割されていない状態に
+            DisposeAllocate();
+            return;
+        }
+
+        if (index == _size - 1)
+        {
+            //main配列+1の最後のindexが操作位置
+
+            //disposeもallocateも行う必要がない
+
+            LogChecker.Clear();
+            LogChecker.WriteLog("now Allocating");
+            return;
+        }
+        else
+        {
+            //allocateを実行する必要がある
+
+            DisposeAllocate();
+            TempAllocate(index);
+        }
+
+
+    }
+
+    /*
+    public bool CheckAllocatePoint(int index)
+    {
+        if(index == _size - 1 && _allocating)
+        {
+            return true;
+        }
+        return false;
+    }
+    */
+
+
 
 
 
@@ -287,7 +375,7 @@ public partial class TempAllocateList<T>
     }
 
 
-    //受け取ったindex以降のデータを削除
+    //受け取ったindexより後のデータを削除
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void RemoveRange(int index)
     {
@@ -295,9 +383,18 @@ public partial class TempAllocateList<T>
 
         _size = index + 1;
     }
+
+    //main配列の最後を削除
     public void RemoveLast()
     {
         _size--;
+    }
+
+    public void RemoveAllocateFirst()
+    {
+        if (!_allocating)
+            ThrowHelper.ThrowArgumentNotAllocating();
+        _tempStart++;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

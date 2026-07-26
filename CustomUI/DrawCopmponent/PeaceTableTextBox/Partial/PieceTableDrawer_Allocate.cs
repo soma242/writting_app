@@ -1,12 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using writting_app.DirectWrite;
 using writting_app.MyPieceTable;
 
 namespace writting_app.CustomUI.PeaceTableTextBox;
 
 public partial class PieceTableDrawer
 {
+
     private void SetSelectPoint()
     {
         //selectingの終了
@@ -18,8 +20,7 @@ public partial class PieceTableDrawer
             //最後の行であるなら
 
             //その行の文字数を獲得
-            int layoutIndex = currentLine - layoutArray.GetUpperLineIndex();
-
+            LayoutArrayIndex layoutIndex = layoutArray.ConvertIndex(currentLine);
             //shareされているlayout(blank)の場合は0が返ってくる
             int lineCharCount = layoutArray.GetCharCount(layoutIndex);
 
@@ -47,7 +48,7 @@ public partial class PieceTableDrawer
             }
             else
             {
-                //最後の文字では無いのなら、
+                //最後の行であり、最後の文字では無いのなら、
                 AllocatePieceList();
             }
         }
@@ -55,6 +56,9 @@ public partial class PieceTableDrawer
         {
             //最後の行でないのなら
             //当然pieceも最後ではないはず(最後の行のpieceが0の場合もあるのでtempAllocate側で確認)
+
+            //基本はこっち
+
             AllocatePieceList();
             AllocateLineData();
         }
@@ -71,13 +75,15 @@ public partial class PieceTableDrawer
 
         if (charIndex == 0)
         {
+            //行の始まりが操作位置
+
             LogChecker.WriteLog("__charCountが0");
 
-            //行の始まりが操作位置
 
 
             //切り取る位置をfirstPieceの一つ前にset。操作を行った場合にfirstPieceが生成される。
             currentPiece = firstPiece - 1;
+            //currentPieceの次のindexから先がallocateされるため0行目0文字でも問題ない
             table.pieceList.TempAllocate(currentPiece);
 
             return;
@@ -94,6 +100,7 @@ public partial class PieceTableDrawer
         //allocateListでは接続点またいだspanのindex呼び出しでエラーを吐くことがあるのでキャッシュ
         //int targetLength = 0;
 
+        //操作位置に対応するpieceと、その位置で切り離した場合に後ろに残る文字数。
         foreach (var piece in pieceSpan)
         {
             if (remain <= piece.length)
@@ -129,6 +136,17 @@ public partial class PieceTableDrawer
         {
             LogChecker.WriteLog("_notOnlyAllocate");
 
+            //pieceの分割実行
+            if (undoRedoStuck.dirty)
+            {
+                //最初のundo要素にはならない
+                LogChecker.Clear();
+                LogChecker.WriteLog($"currentLine: {currentLine}");
+                IGetUndoKind undo = new SelectPointUndo(currentLine, currentPiece);
+                undoRedoStuck.PushUndoRequest(undo);
+            }
+
+
 
             //var targetPiece = pieceSpan[count];
             //targetPieceの最後尾からcharCountだけ前に戻す
@@ -144,7 +162,7 @@ public partial class PieceTableDrawer
             LogChecker.WriteLog("_afterPieceLength" + remain);
             //後ろ
             ////_tempAllocateの最初の要素に入れる。
-            var newPiece = new Piece(newStart, newLength);
+            var newPiece = new Piece(newStart, newLength, targetPiece.edit);
             table.pieceList.TempAllocate(currentPiece, newPiece);
 
             //分割によってpieceが増加したのでその分増やす

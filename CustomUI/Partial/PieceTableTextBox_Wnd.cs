@@ -17,7 +17,7 @@ public partial class PieceTableTextBox
             //選択されたとき
             case WM_SETFOCUS:
                 //SetCaret();
-                CaretControlStart();
+                caretTimer.Start();
 
                 originalContext = ImmGetContext(this.Handle);
                 ImmAssociateContext(this.Handle, originalContext);
@@ -25,8 +25,10 @@ public partial class PieceTableTextBox
 
             //選択が外れた時
             case WM_KILLFOCUS:
-                disposableCaretControl?.Dispose();
-                ResetCaret();
+                //disposableCaretControl?.Dispose();
+                caretTimer.Stop();
+                caretVisible = false;
+                Invalidate();
 
 
                 //CommitImeComposition(this.Handle);
@@ -62,13 +64,8 @@ public partial class PieceTableTextBox
                 {
                     return;
                 }
-                Vector2 point = drawer.AddChar(c);
-                UpdateLayoutInnerPosition(point);
+                drawer.AddChar(c);
 
-                //反映
-                ReflectionCaretRect_Inner();
-
-                Invalidate();
                 return;
 
             //control系の入力を処理する
@@ -77,6 +74,8 @@ public partial class PieceTableTextBox
                 if ((int)m.WParam == 0x2E)
                 {
                     LogChecker.AddChara('d');
+                    drawer.DeleteRequest();
+                    Invalidate();
                     return;
                 }
 
@@ -107,21 +106,13 @@ public partial class PieceTableTextBox
                 {
                     break;
                 }
+                LogChecker.Clear();
                 //LogChecker.AddChara('w');
                 int delta = (short)((m.WParam.ToInt64() >> 16) & 0xFFFF) / 120;
                 float deltaY = -delta * wheelValue;
 
-                //scrollが上限下限を超えない用に
-                if(drawer.standardIndex != 0)
-                {
-                    scrollY += deltaY;
-                }
-                else
-                {
-                    scrollY = MathF.Max(scrollY + deltaY, 0);
-                }
-
-                ScrollPosition(delta > 0);
+                drawer.RequestScroll(deltaY, mouseDown, moveMousePoint);
+                Invalidate();
                 //LogChecker.WriteLog(deltaY.ToString());
                 //LogChecker.WriteLog(m.WParam.GetType().ToString());
 

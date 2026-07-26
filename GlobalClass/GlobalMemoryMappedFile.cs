@@ -74,6 +74,30 @@ public class MMF_Instance: IDisposable
         accessor?.Dispose();
     }
 
+    public void ShutAccess()
+    {
+        accessor?.Dispose();
+        _path = null;
+
+    }
+
+    public void ReloadAccess()
+    {
+        accessor?.Dispose();
+
+        accessorSize = (int)new FileInfo(_path).Length;
+        if (accessorSize < 0)
+            return;
+
+
+        var mmf = MemoryMappedFile.CreateFromFile(_path, FileMode.Open, mapName: null);
+        accessor = mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
+        //span生成の引数がintなのでファイル内のbyteの
+        //2,147,483,647が上限 => この半分が文字数制限
+
+        mmf.Dispose();
+    }
+
     public void InstanceInitialize(string path)
     {
         if (this._path == path && _path is not null)

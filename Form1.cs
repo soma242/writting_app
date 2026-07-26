@@ -36,8 +36,8 @@ public partial class Form1 : Form
 
     private bool expandMenu = true;
 
-    private TextScreen mainScreen;
-    private TextScreen subScreen;
+    //private TextScreen mainScreen;
+    //private TextScreen subScreen;
 
     IDisposable disposable;
 
@@ -61,6 +61,33 @@ public partial class Form1 : Form
         System.Windows.Forms.Application.ApplicationExit += OnAppExit;
 
         LogChecker.Init(this.textBox1);
+
+        splitContainer2.FixedPanel = FixedPanel.Panel2;
+
+        //test
+        /*
+        var popup = new Form
+        {
+            Owner = this,
+            ShowInTaskbar = false,
+            //FormBorderStyle = FormBorderStyle.None
+        };
+
+
+        var drawerController = new DrawerController();
+        drawerController.Dock = DockStyle.Fill;
+        popup.Controls.Add(drawerController);
+        popup.Show();
+        */
+
+        //this.Hide();
+
+        const int mainPTTBwidth = 200;
+        const int outPaintWidth = 200;
+        const int drawerControlWidth = 200;
+
+        this.MinimumSize = new Size(mainPTTBwidth + outPaintWidth + drawerControlWidth, 300);
+
 
 
         CompSizeIni();
@@ -132,6 +159,22 @@ public partial class Form1 : Form
         disposableSetWork?.Dispose();
     }
 
+    private async void MainForm_FormClosing(object sender, FormClosingEventArgs e)
+    {
+        //e.Cancel = true;
+
+        //必要なセーブを実行
+
+        //進行中の非同期処理終了まで待機
+        //await _taskTracker.DrainAsync();
+
+        //await GlobalTaskTracker.tracker.DrainAsync();
+
+        e.Cancel = false;
+        Close();
+    }
+
+
     private void SetMessageContainer()
     {
         var builder = new BuiltinContainerBuilder();
@@ -185,24 +228,23 @@ public partial class Form1 : Form
             LogChecker.WriteLog("sub　workChange");
 
 
-            mainScreen = new TextScreen();
-            subScreen = new TextScreen();
+            //mainScreen = new TextScreen();
+            //subScreen = new TextScreen();
 
 
-            splitContainer3.Panel2.Controls.Add(mainScreen);
-            splitContainer2.Panel2.Controls.Add(subScreen);
-            mainScreen.Dock = DockStyle.Fill;
-            subScreen.Dock = DockStyle.Fill;
+            //splitContainer3.Panel2.Controls.Add(mainScreen);
+            //mainScreen.Dock = DockStyle.Fill;
+            //subScreen.Dock = DockStyle.Fill;
 
             //test
 
 
             //workNameが空のままだと開けなくなる
 
-            
-            var flow = new AlignmentPanel(mainScreen.screenSetting, DrawKind.all);
-            flow.Dock = DockStyle.Fill;
-            flow.AutoScroll = true;
+
+            //var flow = new AlignmentPanel(mainScreen.screenSetting, DrawKind.all);
+            //flow.Dock = DockStyle.Fill;
+            //flow.AutoScroll = true;
             //mainScreen.Panel2.Controls.Add(flow);
 
             var testTab = new TestTabFiles();
@@ -223,10 +265,35 @@ public partial class Form1 : Form
             mainScreen.Panel2.Controls.Add(direct);
             */
 
-
-            var test = new PieceTableTextBox(subScreen.screenSetting);
+            var test = new PieceTableTextBox();
             test.Dock = DockStyle.Fill;
-            subScreen.Panel2.Controls.Add(test);
+            //subScreen.Panel2.Controls.Add(test);
+            splitContainer2.Panel1.Controls.Add(test);
+
+            var drawerController = new DrawerController();
+            drawerController.Dock = DockStyle.Fill;
+            //splitContainer2.Panel2.Controls.Add(drawerController);
+
+            var splitContainer3 = new SplitContainer();
+
+            splitContainer3.SuspendLayout();
+
+            splitContainer3.FixedPanel = FixedPanel.Panel2;
+            splitContainer3.Dock = DockStyle.Fill;
+
+
+
+
+
+            splitContainer2.Panel2.Controls.Add(splitContainer3);
+            splitContainer3.Panel2.Controls.Add(drawerController);
+
+            //minサイズは追加してから変更したほうがいいかも
+            splitContainer3.Panel2MinSize = 200;
+            splitContainer3.MinimumSize = new Size(400, 100);
+
+            splitContainer3.ResumeLayout();
+
 
 
 
@@ -292,7 +359,7 @@ public partial class Form1 : Form
         splitContainer1.SplitterDistance = leftMenuWidth;
 
         splitContainer1.Panel1MinSize = leftMenuWidth;
-        splitContainer3.Panel1MinSize = splitPanelHeight;
+        //splitContainer3.Panel1MinSize = splitPanelHeight;
         //splitContainer4.Panel1MinSize = splitPanelHeight;
         splitContainer_mainMenu.Panel1MinSize = mainMenuSplit;
     }
@@ -372,7 +439,7 @@ public partial class Form1 : Form
                     }
                 }
             } while (string.IsNullOrWhiteSpace(GlobalFilePath.workName));
-           
+
         }
     }
 
@@ -388,13 +455,14 @@ public partial class Form1 : Form
 
             }
 
-        }else if (new FileInfo(tempPath).Length < 1)
+        }
+        else if (new FileInfo(tempPath).Length < 1)
         {
             var pub = GlobalMessagePipe.GetPublisher<string>();
             pub.Publish("Error, ファイル内にデータが存在しない");
             return;
         }
-        
+
         byte[] bytes = File.ReadAllBytes(tempPath);
         setting = MemoryPackSerializer.Deserialize<AppSetting>(bytes);
     }
@@ -404,7 +472,7 @@ public partial class Form1 : Form
         setting.lastWorkName = GlobalFilePath.workName;
 
         string tempPath = Path.Combine(GlobalFilePath.docPath, "settings.bin");
-        using(var fs = File.OpenWrite(tempPath))
+        using (var fs = File.OpenWrite(tempPath))
         {
             byte[] bytes = MemoryPackSerializer.Serialize<AppSetting>(setting);
             fs.Write(bytes, 0, bytes.Length);
@@ -413,6 +481,8 @@ public partial class Form1 : Form
 
 
     }
+
+
 }
 
 

@@ -21,6 +21,7 @@ public partial class TextLayoutArray
     public WrapperTextLayout[]? _array;
     public int _size;
 
+
     //何度も生成されるTextLayoutは共有して使いまわす。
     //public char[] sharedCharArray;
     public IDWriteTextLayout blankLayout;
@@ -31,10 +32,32 @@ public partial class TextLayoutArray
     /// </summary>
     internal ReverseList<WrapperTextLayout> tempStack;
 
+    //private int _realLast;
 
-    // (realLast+1) - realStartで使用されているLengthを算出する。
-    //realLastはindexで上書きするため
+
+    //実際に使用されている最後のindex。realLast+1が使用されている要素数。
     public int realLast;
+        /*
+    {
+        get
+        {
+            return _realLast;
+        }
+
+        set
+        {
+            if(value >= _size)
+            {
+                _realLast = _size - 1;
+            }
+            else
+            {
+                _realLast = value;
+            }
+            
+        } 
+    }
+        */
 
 
     //private int realSize = 0;
@@ -57,7 +80,7 @@ public partial class TextLayoutArray
         get
         {
             //基準要素の高さを返す。
-            if(_size == 0)
+            if(GetMaxSize() == 0)
             {
                 return 0f;
             }
@@ -66,15 +89,16 @@ public partial class TextLayoutArray
     }
 
     //基準の行番号(listData内のindex)
-    public int standard_index;
+    public int standard_index { get; private set; }
 
 
     //固定値。値は適当に決めたので問題あったら変える
+    //textLayoutの最大高さ
     private const float MaxHeight = 2048f;
 
     //textBoxの幅
     //都度intから変換するのは無駄なのでキャッシュする
-    private float maxWidthF;
+    private float maxWidthF => screenSetting.screenData.widthF;
 
     private const int DefaultCapacity = 64;
 
@@ -134,7 +158,7 @@ public partial class TextLayoutArray
 
             if (realLast + 1 == pastSize)
             {
-                // (realLast+1)が以前の_sizeと同一ならば、拡張した分のTextLayoutを生成することになる。
+                // (realLast+1)が以前の_sizeと同一( = 拡張前の配列において_sizeまで使用されていた。)ならば、拡張した分のTextLayoutを生成することになる。
                 // (拡張するタイミングでrealLastは拡大されるのでここで触らない。)
                 // 拡張するサイズは存在する行の最大値確認
 
@@ -151,7 +175,7 @@ public partial class TextLayoutArray
                 LogChecker.WriteLog("lastLine" + lastLine);
                 LogChecker.WriteLog("expandValue" + (_size - (realLast + 1)));
 
-                int expand = Math.Min(_size - (realLast+1), lastLine);
+                int expand = Math.Min(sizeGap, lastLine);
 
                 LogChecker.WriteLog("_sizeGap" + sizeGap);
                 LogChecker.WriteLog("expand_expand" + expand);
@@ -168,7 +192,7 @@ public partial class TextLayoutArray
                 LogChecker.WriteLog("_realLast:" + realLast + "_pastSize" + pastSize);
 
                 //fontSizeに応じて配列の拡張
-
+                // realLastが効いているので、layoutを追加で生成する必要はない。
                 //要素の拡張は必要ない。
 
                 //
@@ -180,7 +204,7 @@ public partial class TextLayoutArray
             //縮小
             //残った部分の取り扱いは呼び出しもとで行うのではみ出した分だけDispose
 
-            if(_size-1 < realLast)
+            if(GetMaxSize() - 1 < realLast)
             {
                 //realLastが縮小後の最後のindexより大きい場合、realLastを調整する。
 
@@ -190,9 +214,9 @@ public partial class TextLayoutArray
                 var disposeSpan = new Span<WrapperTextLayout>(_array, _size, realLast-(_size-1));
                 foreach (var item in disposeSpan)
                 {
-                    //item.Dispose();
+                    item.Dispose();
                 }
-                realLast = _size-1;
+                realLast = GetMaxSize() - 1;
             }
             //else
             //{
@@ -203,6 +227,7 @@ public partial class TextLayoutArray
         }
         else
         {
+            //sizeに変化なし
             return 0;
         }
 
@@ -218,6 +243,12 @@ public partial class TextLayoutArray
             screenSetting.format,
             10f,
             MaxHeight);
+
+
+        blankLayout.HitTestTextPosition(
+textPosition: 0,
+isTrailingHit: false,   // ← 前側
+out _);
     }
 
     public void Dispose()
@@ -234,13 +265,15 @@ public partial class TextLayoutArray
 
 
 
+    public void SetStandardIndex(int newStandard)
+    {
+        standard_index = newStandard;
+    }
 
-
-    public void SetMaxWidth(float widthF)
+    public void SetMaxWidth()
     {
         
-        
-        maxWidthF = widthF;
+
 
         blankLayout.MaxWidth = maxWidthF;
 

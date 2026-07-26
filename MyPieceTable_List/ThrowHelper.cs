@@ -14,6 +14,12 @@ namespace writting_app.MyPieceTable
             throw new ArgumentOutOfRangeException("indexOutOfRange");
         }
 
+        [DoesNotReturn]
+        internal static void ThrowArgumentNotAllocating()
+        {
+            throw new ArgumentOutOfRangeException("NotAllocating");
+        }
+
         /*
         [DoesNotReturn]
         internal static void ThrowArgumentOutOfRange_IndexMustBeLessException(int index)

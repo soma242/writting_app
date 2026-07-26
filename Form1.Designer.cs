@@ -37,8 +37,6 @@
             textBox1 = new TextBox();
             panel1 = new Panel();
             splitContainer2 = new SplitContainer();
-            splitContainer3 = new SplitContainer();
-            button2 = new Button();
             menuStrip1 = new MenuStrip();
             toolStripMenuItem1 = new ToolStripMenuItem();
             process1 = new System.Diagnostics.Process();
@@ -55,9 +53,6 @@
             ((System.ComponentModel.ISupportInitialize)splitContainer2).BeginInit();
             splitContainer2.Panel1.SuspendLayout();
             splitContainer2.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)splitContainer3).BeginInit();
-            splitContainer3.Panel1.SuspendLayout();
-            splitContainer3.SuspendLayout();
             menuStrip1.SuspendLayout();
             SuspendLayout();
             // 
@@ -166,40 +161,12 @@
             // 
             // splitContainer2.Panel1
             // 
-            splitContainer2.Panel1.Controls.Add(splitContainer3);
             splitContainer2.Size = new Size(872, 660);
             splitContainer2.SplitterDistance = 439;
             splitContainer2.SplitterWidth = 5;
             splitContainer2.TabIndex = 0;
-            // 
-            // splitContainer3
-            // 
-            splitContainer3.Dock = DockStyle.Fill;
-            splitContainer3.FixedPanel = FixedPanel.Panel1;
-            splitContainer3.IsSplitterFixed = true;
-            splitContainer3.Location = new Point(0, 0);
-            splitContainer3.Margin = new Padding(4);
-            splitContainer3.Name = "splitContainer3";
-            splitContainer3.Orientation = Orientation.Horizontal;
-            // 
-            // splitContainer3.Panel1
-            // 
-            splitContainer3.Panel1.Controls.Add(button2);
-            splitContainer3.Size = new Size(439, 660);
-            splitContainer3.SplitterDistance = 31;
-            splitContainer3.SplitterWidth = 5;
-            splitContainer3.TabIndex = 0;
-            // 
-            // button2
-            // 
-            button2.Dock = DockStyle.Fill;
-            button2.Location = new Point(0, 0);
-            button2.Margin = new Padding(4);
-            button2.Name = "button2";
-            button2.Size = new Size(439, 31);
-            button2.TabIndex = 0;
-            button2.Text = "button2";
-            button2.UseVisualStyleBackColor = true;
+ 
+
             // 
             // menuStrip1
             // 
@@ -241,7 +208,6 @@
             Controls.Add(menuStrip1);
             MainMenuStrip = menuStrip1;
             Margin = new Padding(4);
-            MinimumSize = new Size(400, 300);
             Name = "Form1";
             Padding = new Padding(12);
             Text = "Form1";
@@ -260,9 +226,6 @@
             splitContainer2.Panel1.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)splitContainer2).EndInit();
             splitContainer2.ResumeLayout(false);
-            splitContainer3.Panel1.ResumeLayout(false);
-            ((System.ComponentModel.ISupportInitialize)splitContainer3).EndInit();
-            splitContainer3.ResumeLayout(false);
             menuStrip1.ResumeLayout(false);
             menuStrip1.PerformLayout();
             ResumeLayout(false);
@@ -276,8 +239,6 @@
         private System.Windows.Forms.MenuStrip menuStrip1;
         private System.Windows.Forms.FlowLayoutPanel flowLayoutPanel1;
         private System.Windows.Forms.Button button1;
-        private System.Windows.Forms.SplitContainer splitContainer3;
-        private System.Windows.Forms.Button button2;
         private System.Windows.Forms.Panel panel1;
         private TextBox textBox1;
         private Button expand_button;

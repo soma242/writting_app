@@ -8,6 +8,7 @@ using System.Text;
 using Vortice.Direct2D1;
 using Vortice.DirectWrite;
 using Vortice.Mathematics;
+using writting_app.DirectWrite;
 
 namespace writting_app.CustomUI.PeaceTableTextBox;
 
@@ -16,7 +17,7 @@ public partial class PieceTableDrawer
 
     internal const float layoutOriginX = 5f;
 
-    public void Paint(float layoutsOrigin)
+    public void Paint()
     {
 
         //起点となる行のpiece数を確認する。
@@ -25,7 +26,7 @@ public partial class PieceTableDrawer
 
         int upperIndex = layoutArray.GetUpperLineIndex();
         //float y = (float)upperIndex * virtualHeight;
-        float y = layoutsOrigin;
+        float y = paintLayoutsOrigin;
 
         //LogChecker.WriteLog("Paint Start");
 
@@ -62,30 +63,63 @@ public partial class PieceTableDrawer
 
         }
 
+
+
     }
 
-    //Spanで渡しているので、invalidiateのサイズが呼び出しに必要な分だけ。基本はPaintで上書きされるので問題ないはず
-    public void PaintConversion(Vector2 point)
+    public void PaintCaret()
     {
-        if(conversionLayout is null)
+        if (caretDraw)
+        {
+            _renderTarget.FillRectangle(in caretRect, _brush);
+
+        }
+
+    }
+
+    public void PaintAsyncMessage()
+    {
+        if (awaiting == 0)
         {
             return;
         }
 
+        var layout = GlobalTaskTracker.awaitingLayout;
+        var matrix = layout.Metrics;
+
+        var rectF = new RectangleF(caretPos.X, caretPos.Y, matrix.Width, matrix.Height);
+        var rect = new Rect(rectF);
+
+
+        _renderTarget.FillRectangle(rect, _brush);
+
+        _renderTarget.DrawTextLayout(caretPos, layout, _backBrush);
+    }
+
+    //Spanで渡しているので、invalidiateのサイズが呼び出しに必要な分だけ。基本はPaintで上書きされるので問題ないはず
+    public void PaintConversion()
+    {
+        if (conversionLayout is null)
+        {
+            return;
+        }
+        else if (!caretDraw)
+            return;
+
         var matrix = conversionLayout.Metrics;
 
-        var rectF = new RectangleF(point.X,point.Y, matrix.Width, matrix.Height);
+        var rectF = new RectangleF(caretPos.X, caretPos.Y, matrix.Width, matrix.Height);
 
         var rect = new Rect(rectF);
 
         _renderTarget.FillRectangle(rect, _backBrush);
 
-        _renderTarget.DrawTextLayout(point, conversionLayout, _brush);
+        _renderTarget.DrawTextLayout(caretPos, conversionLayout, _brush);
 
     }
 
 
-    public void PaintSelectingRange(float layoutsOrigine)
+    public void PaintSelectingRange()
     {
         //塗りつぶす一番上のlayoutのOriginを獲得するのはforeachになる。
         //Paintで同じこと (layoutの高さを足していく処理) を一回やっている
@@ -107,7 +141,7 @@ public partial class PieceTableDrawer
         //　layoutの背景を塗るならばlayoutのorigin(位置)を獲得しなければならない。
         //最初と最後の行を渡して　tryでlayoutArray内の最初のindexを確認、falseならここでreturn
 
-        float y = layoutsOrigine;
+        float y = paintLayoutsOrigin;
 
         SelectPoint prePoint = selectRange.PrePoint;
         SelectPoint afterPoint = selectRange.AfterPoint;
@@ -123,9 +157,13 @@ public partial class PieceTableDrawer
             if (prePoint.lineIndex == afterPoint.lineIndex)
             {
                 //行内選択
-                int paintLineIndex = prePoint.lineIndex - layoutArray.GetUpperLineIndex();
-                if (!layoutArray.CheckIndex(paintLineIndex))
+
+                //layoutArray次元に
+                int paintLineIndex = prePoint.lineIndex - standardIndex;
+                LayoutArrayIndex paintIndex = new(paintLineIndex);
+                if (!layoutArray.CheckIndex(paintIndex))
                 {
+                    //渡したindexがlayoutArray内部にない
                     return;
                 }
 
@@ -133,8 +171,10 @@ public partial class PieceTableDrawer
 
                 y += layoutArray.GetLayoutOrigin(paintLineIndex);
                 int length = afterPoint.charPoint - prePoint.charPoint;
-                var array = layoutArray.GetHitMetricsPaintLine(paintLineIndex, prePoint.charPoint, new Vector2(layoutOriginX, y), length);
-                var paintSpan = new Span<HitTestMetrics>(array, 0, length);
+                (var array, int arraySize) = layoutArray.GetHitMetricsPaintLine(paintLineIndex, prePoint.charPoint, new Vector2(layoutOriginX, y), length);
+
+
+                var paintSpan = new Span<HitTestMetrics>(array, 0, arraySize);
 
                 foreach (ref var metrics in paintSpan)
                 {
@@ -148,9 +188,13 @@ public partial class PieceTableDrawer
             }
 
 
+
+
             //行のindexは連続している。
-            int preLineIndex = prePoint.lineIndex - layoutArray.GetUpperLineIndex();
-            int afterLineIndex = afterPoint.lineIndex - layoutArray.GetUpperLineIndex();
+
+            //preとafterを先に処理する
+            int preLineIndex = prePoint.lineIndex - standardIndex;
+            int afterLineIndex = afterPoint.lineIndex - standardIndex;
             if (preLineIndex > layoutArray.realLast)
             {
                 // prePointのlineIndexを配列indexに直したものがrealLastより大きい
@@ -159,7 +203,7 @@ public partial class PieceTableDrawer
             }
             else if (preLineIndex < 0)
             {
-                // prePointのlineIndexを配列indexに直したものが0より小さい
+                // prePointのline次元Indexを配列indexに直したものが0より小さい
 
                 if (afterLineIndex < 0)
                 {
@@ -173,8 +217,8 @@ public partial class PieceTableDrawer
                     //afterLineIndexが0である。
                     //gapLineなどの処理がいらなくなるのでここで行う
 
-                    var array = layoutArray.GetHitTestMetricsAfterPoint(afterLineIndex, new Vector2(layoutOriginX, y), afterPoint.charPoint);
-                    var afterSpan = new Span<HitTestMetrics>(array, 0, afterPoint.charPoint);
+                    (var array, int arraySize) = layoutArray.GetHitTestMetricsAfterPoint(afterLineIndex, new Vector2(layoutOriginX, y), afterPoint.charPoint);
+                    var afterSpan = new Span<HitTestMetrics>(array, 0, arraySize);
 
                     foreach (ref var metrics in afterSpan)
                     {
@@ -202,8 +246,9 @@ public partial class PieceTableDrawer
                 //LogChecker.WriteLog("_paintPre");
 
                 y += layoutArray.GetLayoutOrigin(preLineIndex);
-                (var array, int length) = layoutArray.GetHitMetricsPrePoint(preLineIndex, prePoint.charPoint, new Vector2(layoutOriginX, y));
-                var preSpan = new Span<HitTestMetrics>(array, 0, length);
+                (var array, int arraySize) = layoutArray.GetHitMetricsPrePoint(preLineIndex, prePoint.charPoint, new Vector2(layoutOriginX, y));
+                var preSpan = new Span<HitTestMetrics>(array, 0, arraySize);
+
                 foreach (ref var metrics in preSpan)
                 {
                     //LogChecker.WriteLog("_top"+metrics.Top);
@@ -234,9 +279,9 @@ public partial class PieceTableDrawer
 
                     foreach (ref var item in gapSpan)
                     {
-                        (var array, int length) = item.GetHitMetrics(new Vector2(layoutOriginX, y));
+                        (var array, int arraySize) = item.GetHitMetrics(new Vector2(layoutOriginX, y));
 
-                        var metricsSpan = new Span<HitTestMetrics>(array, 0, length);
+                        var metricsSpan = new Span<HitTestMetrics>(array, 0 , arraySize);
 
                         foreach (ref var metrics in metricsSpan)
                         {
@@ -251,15 +296,16 @@ public partial class PieceTableDrawer
             }
 
 
+            LayoutArrayIndex afterLineLayoutIndex = new(afterLineIndex);
 
             //範囲選択の後ろ側が描画範囲に含まれているならその行の背景を塗りつぶす。
-            if (layoutArray.CheckIndex(afterLineIndex))
+            if (layoutArray.CheckIndex(afterLineLayoutIndex))
             {
                 //LogChecker.WriteLog("_paintAfter_Last");
                 //dLogChecker.WriteLog("_charPoint"+ afterPoint.charPoint);
 
-                var array = layoutArray.GetHitTestMetricsAfterPoint(afterLineIndex, new Vector2(layoutOriginX, y), afterPoint.charPoint);
-                var afterSpan = new Span<HitTestMetrics>(array, 0, afterPoint.charPoint);
+                (var array, int arraySize) = layoutArray.GetHitTestMetricsAfterPoint(afterLineIndex, new Vector2(layoutOriginX, y), afterPoint.charPoint);
+                var afterSpan = new Span<HitTestMetrics>(array, 0, arraySize);
 
                 foreach (ref var metrics in afterSpan)
                 {

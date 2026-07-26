@@ -38,13 +38,19 @@ public partial class PieceTableDrawer
     }
 
 
+
+
     //選択している要素の位置
     public float GetCurrentLayoutOrigin()
     {
-        int textLayoutIndex = currentLine - layoutArray.GetUpperLineIndex();
-        return layoutArray.GetControlLayoutOrigin(textLayoutIndex);
-        //return layoutArray.cumulativeSumArra
-        //y[textLayoutIndex];
+        if (!layoutArray.TryGetControlLayoutOrigin(layoutArray.ConvertIndex(currentLine), out float layoutOrigin))
+        {
+            //現在操作位置はlayout内部に存在しない。
+            caretValid = false;
+            return 0f;
+        }
+        caretValid = true;
+        return layoutOrigin;
     }
 
     public Vector2 GetInnerPoint()
@@ -106,11 +112,36 @@ public partial class PieceTableDrawer
     }
 
 
+    private int GetCharIndex_NotSelecting()
+    {
+        //LogChecker.Clear();
+        //LogChecker.WriteLog($"firstPiece: {firstPiece}, currentPiece: {currentPiece}, currentLine: {currentLine}, firstPieceGet: {GetFirstPiece(currentLine)}");
+
+
+
+        int i = 0;
+        //firstPieceが0
+        var pieceSpan = table.pieceList.AsSliceSpan(firstPiece, currentPiece - firstPiece + 1);
+
+        //LogChecker.WriteLog($"fromArray_0: {table.pieceList[firstPiece].length}, fromSpan_0: {pieceSpan[0].length}");
+
+        foreach (var piece in pieceSpan)
+        {
+            LogChecker.WriteLog($"i{piece.length}");
+            i += piece.length;
+        }
+        return i;
+
+
+    }
+
+    //currentLineとの比較を用いるので、currentLineの変更後に使用しない
     public int GetFirstPiece(int lineIndex)
     {
         if (lineIndex == 0)
             return 0;
-
+        else if (lineIndex == currentLine)
+            return firstPiece;
 
         if (lineIndex <= Math.Abs(lineIndex - currentLine))
         {

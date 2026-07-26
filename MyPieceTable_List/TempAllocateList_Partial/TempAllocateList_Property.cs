@@ -7,12 +7,12 @@ namespace writting_app.MyPieceTable;
 public partial class TempAllocateList<T>
     where T : struct
 {
-    public int Count => _size + _tempSize;
+    public int Count => _size + TempCount;
 
     public int mainCount => _size;
     public int MainLastIndex => _size - 1;
 
-    public int TempCount => _tempSize;
+    public int TempCount => _tempSize - _tempStart;
 
     public T this[int index]
     {
@@ -113,4 +113,67 @@ public partial class TempAllocateList<T>
             }
         }
     }
+
+    public T GetControl()
+    {
+
+        return _items[MainLastIndex];
+    }
+
+
+    public ref T GetReference(int index)
+    {
+
+        // Following trick can reduce the range check by one
+        if ((uint)index >= (uint)Count)
+        {
+
+            //allocate含む範囲外
+
+            //ThrowHelper.ThrowArgumentOutOfRange_IndexMustBeLessException();
+            LogChecker.WriteLog("outOfIndex: " + index + "Count" + Count);
+            return ref _items[0];
+        }
+        if (!_allocating)
+        {
+            //allocate中でない
+            return ref _items[index];
+        }
+        else
+        {
+            if (index < _size)
+            {
+                return ref _items[index];
+            }
+            else
+            {
+                return ref _tempAllocate[index - _size + _tempStart];
+            }
+        }
+    }
+
+    public ref T GetControlReference()
+    {
+
+        return ref _items[MainLastIndex];
+    }
+
+    public T GetAllocateFirst()
+    {
+        if(!_allocating)
+            ThrowHelper.ThrowArgumentNotAllocating();
+
+
+        return _tempAllocate[_tempStart];
+    }
+
+    public ref T GetAllocateFirstReference()
+    {
+        if(!_allocating)
+            ThrowHelper.ThrowArgumentNotAllocating();
+
+
+        return ref _tempAllocate[_tempStart];
+    }
+
 }

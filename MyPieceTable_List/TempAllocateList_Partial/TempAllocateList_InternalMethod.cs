@@ -12,7 +12,7 @@ public partial class TempAllocateList<T>
 {
 
     //新規に割り当てを行う場合
-    internal void AllocateSpan(Span<T> span)
+    internal void Allocate_WithSpan(Span<T> span)
     {
         int length = span.Length;
         _tempStart = 0;
@@ -57,7 +57,7 @@ public partial class TempAllocateList<T>
         }
     }
 
-    internal void AllocateSpan(int count, Span<T> content)
+    internal void Allocate_WithSpan(int count, Span<T> content)
     {
         int length = content.Length + count;
         _tempStart = 0;
