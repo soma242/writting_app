@@ -13,7 +13,7 @@ namespace writting_app.CustomUI.PeaceTableTextBox;
 public partial class PieceTableDrawer
 {
 
-    private IScreenData screenData => screenSetting.screenData;
+    //private IScreenData screenData => screenSetting.screenData;
 
 
     private float scrollY;
@@ -127,16 +127,15 @@ public partial class PieceTableDrawer
 
         if (!caretOuter)
         {
-            screenData.caretTimer.Start();
+            screenData.RequestCaretStart();
         }
         else
         {
-            screenData.caretTimer.Stop();
+            screenData.RequestCaretStop();
         }
         //caretController.caretTimer.Start();
 
         //LogChecker.Clear();
-        LogChecker.WriteLog($"{screenData.caretTimer.Enabled}");
     }
 
 

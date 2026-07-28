@@ -13,9 +13,12 @@ public partial class PieceTableTextBox: IScreenInstanse
 
 public interface IScreenData
 {
-    public System.Windows.Forms.Timer caretTimer { get; }
+    //public System.Windows.Forms.Timer caretTimer { get; }
 
-    public void Invalidate();
+    public void RequestCaretStart();
+    public void RequestCaretStop();
+
+    //public void Invalidate();
 
     //temp
 
@@ -24,11 +27,11 @@ public interface IScreenData
     public float heightF { get; }
     public float widthF { get; }
 
-    public ID2D1HwndRenderTarget RenderTarget { get; }
-    public ID2D1SolidColorBrush Brush { get; }
-    public ID2D1SolidColorBrush BackBrush { get; }
-    public ID2D1SolidColorBrush SelectBackBrush { get; }
-    public ID2D1SolidColorBrush ScrollBrush { get; }
+    public DirectRender renderData { get; }
+
+
+    public FontSetting fontSetting { get; }
+
 
 
 }

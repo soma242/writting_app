@@ -16,7 +16,12 @@ namespace writting_app.MyPieceTable;
 
 //screenに保持してもらって切り替え時に渡す
 
-public partial class PieceTable: IDisposable
+public interface IGetLineCount
+{
+    public int lineCount { get; }
+}
+
+public partial class PieceTable: IDisposable, IGetLineCount
 {
 
     //PieceTableから保持するフィールド内のDisposeを呼び出すため、PieceTable自体のdispose重複を起こしても重大な問題にはつながらないはず

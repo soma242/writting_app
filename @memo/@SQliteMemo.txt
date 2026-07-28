@@ -15,11 +15,14 @@
 SQLiteから絞り込みをして対象のpathを表示する
 
 お気に入りをid登録してすぐ抜き出せるように
+	専用のtable用意
 
-並び替えも
+並び替えはsortをそのまま使ってみる
 
 
-
+sqliteからデータを受け入れるにあたって、検索条件変更などで描画更新の間に挟まるClearの処理など考えると可能な限りstructで受け入れたい。
+	=>	id(Primary Key)をリストに受け入れる。
+		id(intをwrap)からDictionaryを用いてstringかtextLayoutを受け取って描画用の配列に格納する(TextLayoutArrayと同じ方式を使うが差異点があるので一度新造する)
 
 
 

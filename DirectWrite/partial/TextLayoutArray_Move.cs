@@ -73,7 +73,7 @@ public partial class TextLayoutArray
             //UpdateStandardLower();
 
             //realLastの要素に入れられる行がまだ存在しない。
-            int remainLine = (standard_index + realLast) - (drawerSetting.lineCount-1);
+            int remainLine = (standard_index + realLast) - (LineCount-1);
             //LogChecker.WriteLog("_remainLine:" + remainLine);
             if (remainLine > 0)
             {
@@ -315,7 +315,7 @@ public partial class TextLayoutArray
         Array.Copy(_array, index + 1, _array, index, moveLength);
 
         //realLastが更新されたlineCountからはみ出している場合
-        if (realLast + standard_index == drawerSetting.lineCount)
+        if (realLast + standard_index == LineCount)
         {
             realLast--;
             return false;

@@ -94,7 +94,8 @@ drawerを管理する画面の作成
 PTTBとdrawer管理画面との間に空白を作ってサイズ調整するロジック
 	FixedPanelでdrawre管理画面側を固定
 
-
+PTTBからctrl + mouseWheelでフォント変更
+	drawer内部の処理は作ったので実装
 
 
 File管理画面
@@ -132,7 +133,14 @@ PTTB
 
 
 
+
+
+
+
 doing
 	=>	
+
+
+
 
 

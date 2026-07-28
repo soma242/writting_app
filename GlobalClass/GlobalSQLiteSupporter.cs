@@ -12,7 +12,7 @@ internal static class GlobalSQLiteSupporter
     public static string GetFilePath(string pathName)
     {
         //実際にアクセスするファイルのpathを生成。
-        string filePath = Path.Combine();
+        string filePath = Path.Combine(GlobalFilePath.docPath, pathName, pathIdentifier);
         return filePath;
     }
 }

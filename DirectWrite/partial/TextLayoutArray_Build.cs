@@ -8,48 +8,6 @@ namespace writting_app.DirectWrite;
 
 public partial class TextLayoutArray
 {
-    //配列自体の準備をしているが、実データは作成していない
-    //returnしたintの位置から、realLastまで外からTextLayoutの構築を行う。
-    public int TextLayoutsBuild(PieceTable table, Size screenSize)
-    {
-
-        //置き換え。
-        //ArraySizeChange();
-
-        //fontのサイズと画面の高さから最大のtextLayout数を算出して配列のサイズを決定
-        ArraySizeInitialize(screenSize.Height);
-
-        //画面自体の幅のキャストを繰り返さないために保存。
-        //maxWidthF = (float)screenSize.Width;
-
-        // //最後のindex(からbuildMargineLine戻した行)
-        //構築した文章の最後の行のindex
-        //int lastLineIndex = drawerSetting.lineCount - 1;
-
-        //TextLayoutに対応するLineの最初のindex
-        int startIndex;
-
-
-        //最後の行から少し戻した行と0の大きいほう
-        //lineData(配列)のindexなので-は受け入れない
-        //standard_index = Math.Max(0, lastLineIndex - ((_size - 1) / 2));
-        //index
-        //realLast = lastLineIndex - standard_index;
-        //var span = AsUsedSpan();
-
-        standard_index = 0;
-
-        realLast = GetMaxSize()-1;
-
-
-        return standard_index;
-
-
-
-
-
-
-    }
 
     //Disposeなどを既に済ませてある場合に使用
     public void BuildTextLayout(int index)
@@ -100,7 +58,7 @@ public partial class TextLayoutArray
             //LogChecker.WriteLog("realLast:" + realLast + "index:" + index + "realStart:" + realStart);
 
 
-            _array[index] = new WrapperTextLayout(content, screenSetting.format, new SizeF(maxWidthF, MaxHeight));
+            _array[index] = new WrapperTextLayout(content, fontSetting.textFormat, new SizeF(maxWidthF, MaxHeight));
         }
 
         //float current = _array[index].GetHeight();
@@ -180,7 +138,7 @@ public partial class TextLayoutArray
             //LogChecker.WriteLog("realLast:" + realLast + "index:" + index + "realStart:" + realStart);
 
 
-            _array[index] = new WrapperTextLayout(content, screenSetting.format, new SizeF(maxWidthF, MaxHeight));
+            _array[index] = new WrapperTextLayout(content, fontSetting.textFormat, new SizeF(maxWidthF, MaxHeight));
         }
 
         //float current = _array[index].GetHeight();
@@ -224,7 +182,7 @@ public partial class TextLayoutArray
         else
         {
 
-            _array[index] = new WrapperTextLayout(content, screenSetting.format, new SizeF(maxWidthF, MaxHeight));
+            _array[index] = new WrapperTextLayout(content, fontSetting.textFormat, new SizeF(maxWidthF, MaxHeight));
         }
 
 
@@ -255,47 +213,6 @@ public partial class TextLayoutArray
 
     }
 
-    public int ChangeFontRebuild(float widthF, int Height)
-    {
-
-        //maxWidthF = widthF;
-
-        blankLayout?.Dispose();
-        var blankSpan = GlobalDirectWriteFactory.blankSpan();
-        blankLayout = GlobalDirectWriteFactory.dwFactory_AllowSpan.CreateTextLayout(
-            blankSpan,
-            screenSetting.format,
-            10f,
-            MaxHeight
-        );
-
-
-
-
-
-
-        int expand = ArraySizeChange(Height);
-        LogChecker.WriteLog("__expand:" + expand);
-
-        var span = AsUsedSpan();
-        int tempLength = 0;
-        foreach (ref var item in span)
-        {
-            if (item.sharing)
-            {
-                item = new WrapperTextLayout(blankLayout);
-                continue;
-            }
-            var content = item.GetSpan();
-
-            //新しいインスタンスを生成するまでSpanの元であるtextInstanceがなくなられると困る。
-            WrapperTextLayout temp = item;
-            item = new WrapperTextLayout(content, screenSetting.format, new SizeF(widthF, MaxHeight));
-            temp.Dispose();
-        }
-
-        return expand;
-    }
 
 
     //新しいstandardIndexに合わせてlayoutArrayを再構築する。
@@ -308,7 +225,7 @@ public partial class TextLayoutArray
 
     public float WrapperPushStack(Span<char> content)
     {
-        var item = new WrapperTextLayout(content, screenSetting.format, new SizeF(maxWidthF, MaxHeight));
+        var item = new WrapperTextLayout(content, fontSetting.textFormat, new SizeF(maxWidthF, MaxHeight));
         //後ろ側から順に追加
         tempStack.Push(item);
         return item.GetHeight();

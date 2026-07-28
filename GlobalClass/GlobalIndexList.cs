@@ -10,7 +10,6 @@ public static class GlobalIndexList
 
     internal static IndexList screenIndexList = new IndexList();
 
-    internal static IndexList drawerIndexList = new IndexList(16);
 
     public static int GetScreenIndex()
     {
@@ -22,15 +21,7 @@ public static class GlobalIndexList
         screenIndexList.Remove(index);
     }
 
-    public static int GetDrawerIndex()
-    {
-        return drawerIndexList.Add();
-    }
 
-    public static void RemoveDrawerIndex(int index)
-    {
-        drawerIndexList.Remove(index);
-    }
 
 
 }

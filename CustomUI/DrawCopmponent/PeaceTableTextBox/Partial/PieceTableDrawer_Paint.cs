@@ -46,7 +46,7 @@ public partial class PieceTableDrawer
                 if (layout.layoutInstance is null)
                 {
                     LogChecker.WriteLog("layoutInstance is null" + count);
-                    y += screenSetting.fontSetting.font.Size;
+                    y += screenData.fontSetting.font.Size;
                     return;
                 }
                 

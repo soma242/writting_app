@@ -7,6 +7,7 @@ using Vortice.Direct2D1.Effects;
 using Vortice.DirectWrite;
 using writting_app.CustomUI;
 using writting_app.CustomUI.PeaceTableTextBox;
+using writting_app.MessageInstance;
 using writting_app.MyPieceTable;
 
 
@@ -37,27 +38,6 @@ public partial class TextLayoutArray
 
     //実際に使用されている最後のindex。realLast+1が使用されている要素数。
     public int realLast;
-        /*
-    {
-        get
-        {
-            return _realLast;
-        }
-
-        set
-        {
-            if(value >= _size)
-            {
-                _realLast = _size - 1;
-            }
-            else
-            {
-                _realLast = value;
-            }
-            
-        } 
-    }
-        */
 
 
     //private int realSize = 0;
@@ -65,7 +45,11 @@ public partial class TextLayoutArray
     public object gate = new object();
 
     private ScreenSetting screenSetting;
-    private DrawerSetting drawerSetting;
+
+    private FontSetting fontSetting;
+
+    private IGetLineCount ILineCount;
+    private int LineCount => ILineCount.lineCount;
 
     /// <summary>
     /// 基準位置
@@ -98,7 +82,7 @@ public partial class TextLayoutArray
 
     //textBoxの幅
     //都度intから変換するのは無駄なのでキャッシュする
-    private float maxWidthF => screenSetting.screenData.widthF;
+    private float maxWidthF;
 
     private const int DefaultCapacity = 64;
 
@@ -107,15 +91,22 @@ public partial class TextLayoutArray
 
     private const float virtualHeight = 10f;
 
+    private const float epsilon = 0.01f;
+
     //private const int buildMargineLine = 3;
 
-    public TextLayoutArray(int capacity, ScreenSetting screenSetting, DrawerSetting drawerSetting)
+    public TextLayoutArray(int capacity, IGetLineCount ILineCount)
     {
         _array = new WrapperTextLayout[capacity];
-        this.screenSetting = screenSetting;
-        this.drawerSetting = drawerSetting;
+
+        this.ILineCount = ILineCount;
 
         tempStack = new ReverseList<WrapperTextLayout>(8);
+
+        realLast = -1;
+        _size = 0;
+
+        standard_index = 0;
 
         //test
         //realStart = 0;
@@ -123,132 +114,166 @@ public partial class TextLayoutArray
 
         //sharedCharArray = new char[1];
         //sharedCharArray[0] = ' ';
+    }
+
+    // PTTBにセットされた
+    public void Initialize(FontSetting fontSetting, float widthF)
+    {
+
+
+        //fontの設定
+        SetFontSetting(fontSetting);
+
+        //画面横幅の設定
+        SetMaxWidth(widthF);
+
+        //画面高さの設定は外で行う
+        //画面高さとfontのサイズをもとに_sizeを設定、GetMaxSizeでrealLastの設定、縮小の場合は必要ない部分のDispose、拡大の場合は生成が必要になる範囲を返す
+
+
+
+    }
+
+    //fontの変更
+    public void SetFontSetting(FontSetting newFontSetting)
+    {
+        // fontSettingの参照に変更があった場合のみ変更
+        if (fontSetting is not null && fontSetting == newFontSetting)
+            return;
+
+        //fontの設定
+        fontSetting = newFontSetting;
+
+        //使いまわす空白layoutの生成
         InitializeBlankLayout();
+
     }
 
-    //配列の_sizeを初期化する。
-    public void ArraySizeInitialize(int screenHeight)
+    public void SetMaxWidth(float widthF)
     {
-        int height = screenSetting.halfFontHeight;
+        if (Math.Abs(widthF - maxWidthF) < epsilon)
+            return;
+        else if (realLast == -1)
+            return;
 
-        int count = screenHeight / height;
+        maxWidthF = widthF;
 
-        Resize(count);
-    }
 
-    //配列の_sizeに触る。
-    //最初の一回を除く場合に扱う。
-    //下に追加する。
-    public int ArraySizeChange(int screenHeight)
-    {
-        int pastSize = _size;
+        blankLayout.MaxWidth = maxWidthF;
 
-        int height = screenSetting.halfFontHeight;
-
-        int count = screenHeight / height;
-
-        Resize(count);
-
-        //縮小の場合は-
-        int sizeGap = _size - pastSize;
-
-        if (sizeGap > 0)
+        var span = AsUsedSpan();
+        foreach (ref var wrapper in span)
         {
-            //拡張
-
-            if (realLast + 1 == pastSize)
+            if (!wrapper.sharing)
             {
-                // (realLast+1)が以前の_sizeと同一( = 拡張前の配列において_sizeまで使用されていた。)ならば、拡張した分のTextLayoutを生成することになる。
-                // (拡張するタイミングでrealLastは拡大されるのでここで触らない。)
-                // 拡張するサイズは存在する行の最大値確認
+                wrapper.SetMaxWidth(maxWidthF);
 
-
-
-                //データのある最後の行か、TextLayoutに入れられる配列の最後の行までの行の小さいほうまでデータを構築する。
-                // lineCount - (standardIndex + realLast)
-                //lastLineからの距離
-
-                //realLastの一つ後ろのindexを含む個数。
-
-                int lastLine = drawerSetting.lineCount　- (standard_index + realLast + 1);
-                //LogChecker.Clear();
-                LogChecker.WriteLog("lastLine" + lastLine);
-                LogChecker.WriteLog("expandValue" + (_size - (realLast + 1)));
-
-                int expand = Math.Min(sizeGap, lastLine);
-
-                LogChecker.WriteLog("_sizeGap" + sizeGap);
-                LogChecker.WriteLog("expand_expand" + expand);
-                //expand = 0;
-                //for文の開始位置に使用するためまだ待つ。rebuildした際にどうせ拡張される。
-                //realLast += expand;
-
-                return expand;
-            }
-            else
-            {
-                //LogChecker.Clear();
-                LogChecker.WriteLog("_expand and notRebuild");
-                LogChecker.WriteLog("_realLast:" + realLast + "_pastSize" + pastSize);
-
-                //fontSizeに応じて配列の拡張
-                // realLastが効いているので、layoutを追加で生成する必要はない。
-                //要素の拡張は必要ない。
-
-                //
-                return 0;
             }
         }
-        else if(sizeGap < 0)
+
+    }
+
+    public bool SetScreenHeight(int screenHeight, out RebuildRange expandRange)
+    {
+        expandRange = default;
+
+        int height = fontSetting.fontSize * 3 / 2;
+
+        //新しい_size
+        int count = (screenHeight / height) + 2;
+
+        //LogChecker.WriteLog($"layoutArrayCount: {count}");
+
+        int gap = _size - count;
+
+        if(gap == 0)
         {
+            //変更なし
+            return false;
+
+        }else if(gap > 0)
+        {
+            //元のサイズの方が大きい
             //縮小
-            //残った部分の取り扱いは呼び出しもとで行うのではみ出した分だけDispose
 
-            if(GetMaxSize() - 1 < realLast)
+            //新しいrealLast
+            int shrinkLast = Math.Min(realLast, GetMaxSize());
+
+            int disposeLength = realLast - shrinkLast;
+
+            //不要範囲のDispose
+            if(disposeLength > 0)
             {
-                //realLastが縮小後の最後のindexより大きい場合、realLastを調整する。
+                int disposeStart = shrinkLast + 1;
+                var disposeSpan = AsUsedSpan().Slice(disposeStart, disposeLength);
 
-                LogChecker.WriteLog("__size:" + _size +"__reaLast:" + realLast + "__realLast - _size:" + (realLast - _size));
-
-                //現在の配列の最後のindexの次から
-                var disposeSpan = new Span<WrapperTextLayout>(_array, _size, realLast-(_size-1));
-                foreach (var item in disposeSpan)
+                foreach(var item in disposeSpan)
                 {
                     item.Dispose();
                 }
-                realLast = GetMaxSize() - 1;
+
+                realLast = shrinkLast;
+
             }
-            //else
-            //{
-                //realLastが縮小後の最後のindexより小さい(または同一)場合、realLastから_sizeまでの要素は中身がないので処理は必要ない。
-            //}
-            return 0;
+
+            Resize(count);
+
+            return false;
 
         }
         else
         {
-            //sizeに変化なし
-            return 0;
+            //元のサイズのほうが小さい
+            //拡大
+
+            //新しいrealLastを決定
+
+            Resize(count);
+
+
+            int expandLast = Math.Max(realLast, (GetMaxSize() - 1));
+
+            int expandLength = expandLast - realLast;
+
+
+            if (expandLength <= 0)
+            {
+                return false;
+            }
+
+
+            expandRange = new RebuildRange((realLast + 1) + standard_index, expandLength);
+            realLast = expandLast;
+
+            LogChecker.Clear();
+            LogChecker.WriteLog($"_size: {_size}, realLast: {realLast}, expandStart:{expandRange.start}, expandLength: {expandRange.length}");
+
+            return true;
         }
 
-
-
     }
+
+
+
 
     private void InitializeBlankLayout()
     {
         var span = GlobalDirectWriteFactory.blankSpan();
         blankLayout = GlobalDirectWriteFactory.dwFactory_AllowSpan.CreateTextLayout(
             span,
-            screenSetting.format,
+            fontSetting.textFormat,
             10f,
-            MaxHeight);
+            MaxHeight
+        );
 
 
+        /*
         blankLayout.HitTestTextPosition(
-textPosition: 0,
-isTrailingHit: false,   // ← 前側
-out _);
+            textPosition: 0,
+            isTrailingHit: false,   // ← 前側
+            out _
+        );
+        */
     }
 
     public void Dispose()
@@ -270,23 +295,8 @@ out _);
         standard_index = newStandard;
     }
 
-    public void SetMaxWidth()
-    {
-        
 
-
-        blankLayout.MaxWidth = maxWidthF;
-
-        var span = AsUsedSpan();
-        foreach (ref var wrapper in span)
-        {
-            if(!wrapper.sharing)
-                wrapper.SetMaxWidth(maxWidthF);
-        }
-        
-    }
-
-    
+    /*
     public int SetHeight(int height)
     {
         int expand = ArraySizeChange(height);
@@ -294,6 +304,7 @@ out _);
 
         return expand;
     }
+    */
     
 
     

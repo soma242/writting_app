@@ -16,8 +16,8 @@ namespace writting_app.CustomUI.PeaceTableTextBox;
 
 public partial class PieceTableDrawer
 {
-    ScreenSetting screenSetting;
-    DrawerSetting drawerSetting;
+    private IScreenData screenData;
+
 
     private PieceTable table;
     private TextLayoutArray layoutArray;
@@ -44,7 +44,7 @@ public partial class PieceTableDrawer
     //現在の選択位置。selectingをfalseにするタイミングでここに処理を入れる。
     //private SelectingPoint selectPoint;
 
-
+    public IDWriteTextLayout pathLayout { get; private set; }
 
 
     //現在のキャッシュ
@@ -93,7 +93,7 @@ public partial class PieceTableDrawer
     private DirectRender renderData;
 
 
-    private FontSetting fontMatch;
+    //private FontSetting fontMatch;
 
     /// <summary>
     /// 
@@ -103,26 +103,25 @@ public partial class PieceTableDrawer
 
     private CancellationTokenSource? currentCts;
 
-    public PieceTableDrawer(ScreenSetting screenSetting)
+    public PieceTableDrawer()
     {
-        this.screenSetting = screenSetting;
 
 
         table = new PieceTable();
-        int drawerIndex = GlobalIndexList.GetDrawerIndex();
-        drawerSetting = new DrawerSetting(drawerIndex, table);
-        fontMatch = screenSetting.fontSetting;
+        //fontMatch = screenSetting.fontSetting;
 
 
-        layoutArray = new TextLayoutArray(64, screenSetting, drawerSetting);
+        layoutArray = new TextLayoutArray(64, table);
 
 
         selecting = false;
         rangeSelecting = false;
+        awaiting = 0;
 
         //引数いらない部分
+        firstPiece = 0;
         currentLine = 0;
-        currentPiece = 0;
+        currentPiece = -1;
 
         selectRange = new SelectPointHolder();
 
@@ -132,103 +131,101 @@ public partial class PieceTableDrawer
 
     }
 
+    //必要要素の生成だけ実行。PTTBにセットしてから処理を行う
+    public PieceTableDrawer(string path)
+    {
+        table = new PieceTable();
+
+
+        layoutArray = new TextLayoutArray(64, table);
+
+
+        selecting = false;
+        rangeSelecting = false;
+        awaiting = 0;
+
+        //引数いらない部分
+        firstPiece = 0;
+        currentLine = 0;
+        currentPiece = -1;
+
+        selectRange = new SelectPointHolder();
+
+        pathLayout = GlobalDrawerCollection.CreatePathLayoutRequest(path);
+
+
+    }
+
+
+    public void SetScreen(IScreenData screenData)
+    {
+        this.screenData = screenData;
+
+        //  renderDataの更新
+        SetRenderData(screenData.renderData);
+
+        //  fontと横幅の更新
+        layoutArray.Initialize(screenData.fontSetting, screenData.widthF);
+
+        //  縦幅の更新
+        if (layoutArray.SetScreenHeight(screenData.height, out RebuildRange expandRange))
+        {
+            //再構築する最初の行のfirstPiece
+            int firstPieceIndex = GetFirstPiece(expandRange.start);
+            int targetLayout = expandRange.start - layoutArray.GetUpperLineIndex();
+
+            var span = table.lineData.AsSliceSpan(expandRange.start, expandRange.length);
+
+
+            foreach (int line in span)
+            {
+                var content = table.GetLineSpanFromPiece(firstPieceIndex, line);
+                layoutArray.RebuildTextLayoutWithoutDispose(new(targetLayout), content);
+
+                targetLayout++;
+                firstPieceIndex += line;
+            }
+        }
+
+
+        //layoutArrayの後
+        //RequestUpdataPosition();
+    }
 
 
     
 
 
-    public void BuildTextLayouts(Size size)
+
+    //fontの変更反映
+    //後でつなげる
+    public void ChangeFont()
     {
-        //最後の行の最後の文字の後ろを対象に取る
-        int standard = layoutArray.TextLayoutsBuild(table, size);
-        int realLast = layoutArray.realLast;
 
-        //最後の行
-        currentLine = table.lineCount - 1;
+        layoutArray.SetFontSetting(screenData.fontSetting);
 
-        //一つもなければ-1から
-        currentPiece = table.pieceList.Count - 1;
-        //次の行の最初のpiece(仮想)から今の行のpiece数を引いた
-        firstPiece = (currentPiece+1) - table.lineData[currentLine];
-
-        int pieceIndex = 0;
-        //standard => index 長さとして使えば一つ前まで
-
-        //standardの行の最初のpieceIndexを演算
-        //standardが0の場合は必要ない
-        if (standard != 0) {
-            var span = table.lineData.AsSliceSpanFromFirst(standard);
-            foreach (var line in span)
-            {
-                pieceIndex += line;
-            }
-
-            LogChecker.WriteLog("pieceIndex; " + pieceIndex);
-        }
-        else if (table.pieceList.Count == 0)
-
+        //  fontの変更で一行当たりの高さも変更されるので
+        //  縦幅の更新
+        if (layoutArray.SetScreenHeight(screenData.height, out RebuildRange expandRange))
         {
-            //standardが0でかつ、pieceが0の場合
-            layoutArray.RebuildTextLayout(new(0));
-            return;
+            //再構築する最初の行のfirstPiece
+            int firstPieceIndex = GetFirstPiece(expandRange.start);
+            int targetLayout = expandRange.start - layoutArray.GetUpperLineIndex();
+
+            var span = table.lineData.AsSliceSpan(expandRange.start, expandRange.length);
 
 
-        }
-
-        //必要な範囲の行を獲得
-        //realLastの設定の時点で、lineDataのCountは考慮済み
-        var lineSpan = table.lineData.AsSliceSpan(standard, realLast + 1);
-        //LogChecker.Clear();
-        //LogChecker.WriteLog(lineSpan.Length);
-        for (int i = 0; i < lineSpan.Length; i++)
-        {
-            //lineSpanの切り取りにlayoutArrayを用いている
-            
-            var content = table.GetLineSpanFromPiece(pieceIndex, lineSpan[i]);
-            if (content.Length == 0)
+            foreach (int line in span)
             {
-                layoutArray.RebuildTextLayout(new(i));
-            }
-            else
-            {
-                layoutArray.RebuildTextLayout(new(i), content);
+                var content = table.GetLineSpanFromPiece(firstPieceIndex, line);
+                layoutArray.RebuildTextLayoutWithoutDispose(new(targetLayout), content);
 
-            }
-            pieceIndex += lineSpan[i] ;
-            
-        }
-
-
-
-
-    }
-
-    public void ChangeFont(float widthF, int height)
-    {
-        lock (layoutArray.gate)
-        {
-            int count = layoutArray.ChangeFontRebuild(widthF, height);
-            if (count == 0)
-            {
-                return;
-            }
-
-            // 稼働のCheckしてない
-            
-            //TextLayoutの再生成
-
-            int index = layoutArray.RealLastLineIndex() + 1;
-            int firstPieceIndex = GetFirstPiece(index);
-
-            var lineSpan = table.lineData.AsSliceSpan(index, count);
-            for (int i = 0; i < count; i++)
-            {
-                var content = table.GetLineSpanFromPiece(firstPieceIndex, lineSpan[i]);
-
-                layoutArray.RebuildTextLayout(new(index + i), content);
-                firstPieceIndex += lineSpan[i];
+                targetLayout++;
+                firstPieceIndex += line;
             }
         }
+
+        RequestUpdataPosition();
 
     }
 
@@ -254,8 +251,8 @@ public partial class PieceTableDrawer
                 conversionLayout = GlobalDirectWriteFactory.dwFactory_AllowSpan.CreateTextLayout(
                     p,
                     (uint)content.Length,
-                    screenSetting.fontSetting.textFormat,
-                    maxWidth,
+                    screenData.fontSetting.textFormat,
+                    maxWidth - caretRect.X,
                     maxHeight
                 );
             }
@@ -323,8 +320,32 @@ public partial class PieceTableDrawer
 
     public void SetWidthF()
     {
-        layoutArray.SetMaxWidth();
+        layoutArray.SetMaxWidth(screenData.widthF);
     }
+
+    public void SetHeight(int height)
+    {
+        if(layoutArray.SetScreenHeight(height, out RebuildRange expandRange))
+        {
+            //再構築する最初の行のfirstPiece
+            int firstPieceIndex = GetFirstPiece(expandRange.start);
+            int targetLayout = expandRange.start - layoutArray.GetUpperLineIndex();
+
+            var span = table.lineData.AsSliceSpan(expandRange.start, expandRange.length);
+
+
+            foreach (int line in span)
+            {
+                var content = table.GetLineSpanFromPiece(firstPieceIndex, line);
+                layoutArray.RebuildTextLayoutWithoutDispose(new(targetLayout), content);
+
+                targetLayout++;
+                firstPieceIndex += line;
+            }
+        }
+    }
+
+    /*
 
     public void SetHeight(int height)
     {
@@ -362,6 +383,7 @@ public partial class PieceTableDrawer
 
 
     }
+    */
 
     public void SetRangeSelecting(bool rangeSelecting)
     {
@@ -581,23 +603,6 @@ public partial class PieceTableDrawer
 }
 
 
-public class DrawerSetting
-{
-
-    public DrawerIndex drawerIndex { get; private set; }
-    public PieceTable pieceTable { get; private set; }
-
-    public int lineCount => pieceTable.lineCount;
-
-
-    public DrawerSetting(int drawerIndex, PieceTable pieceTable)
-    {
-        this.drawerIndex = new DrawerIndex(drawerIndex);
-        this.pieceTable = pieceTable;
-    }
-
-
-}
 
 public readonly struct DrawerIndex : IEquatable<DrawerIndex>
 {

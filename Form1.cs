@@ -14,6 +14,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using writting_app.CustomUI;
+using writting_app.CustomUI.PeaceTableTextBox;
 using writting_app.DirectWrite;
 using writting_app.MessageInstance;
 using writting_app.Test;
@@ -30,6 +31,8 @@ public partial class Form1 : Form
     //setting
     private AppSetting setting;
 
+    private FileSelectControl fileSelector = new();
+    private Form fileSelectorHolder;
 
     int leftMenuWidth;
     int splitPanelHeight = 20;
@@ -64,6 +67,14 @@ public partial class Form1 : Form
 
         splitContainer2.FixedPanel = FixedPanel.Panel2;
 
+        fileSelectorHolder = new Form
+        {
+            //FormBorderStyle = FormBorderStyle.None,
+            Owner = this
+
+        };
+        fileSelectorHolder.Controls.Add(fileSelector);
+
         //test
         /*
         var popup = new Form
@@ -81,6 +92,7 @@ public partial class Form1 : Form
         */
 
         //this.Hide();
+
 
         const int mainPTTBwidth = 200;
         const int outPaintWidth = 200;
@@ -265,12 +277,39 @@ public partial class Form1 : Form
             mainScreen.Panel2.Controls.Add(direct);
             */
 
-            var test = new PieceTableTextBox();
+            
+            //mainPTTBの受け取り
+            var test = GlobalDrawerCollection.Initialize(this);
+            test.SuspendLayout();
+
+            string path = "instance.txt";
+
+            string basePath = Path.Combine(GlobalFilePath.docPath, """test/TestMMF""");
+            string instancePath = Path.Combine(basePath, path);
+
+
+            PieceTableDrawer drawer;
+
+            if (GlobalDrawerCollection.CheckDrawerOpenable(path))
+            {
+                return;
+                //drawer = GlobalDrawerCollection.GetDrawer(instancePath);
+            }
+            else
+            {
+                drawer = GlobalDrawerCollection.OpenDrawer(path);
+            }
+
             test.Dock = DockStyle.Fill;
             //subScreen.Panel2.Controls.Add(test);
             splitContainer2.Panel1.Controls.Add(test);
 
-            var drawerController = new DrawerController();
+            test.ResumeLayout();
+
+            //test.SetDrawer(drawer);
+
+
+            var drawerController = GlobalDrawerCollection.controller;
             drawerController.Dock = DockStyle.Fill;
             //splitContainer2.Panel2.Controls.Add(drawerController);
 
@@ -331,13 +370,16 @@ public partial class Form1 : Form
     private void toolStripMenuItem1_Click(object sender, EventArgs e)
     {
         // richTextBox1.Text = "aaa";
+        LogChecker.Clear();
+
+        fileSelectorHolder.ShowDialog();
 
     }
 
     private void menuStrip1_ItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        LogChecker.Clear();
-        GlobalIndexList.screenIndexList.Test();
+        //LogChecker.Clear();
+        //GlobalIndexList.screenIndexList.Test();
 
 
     }

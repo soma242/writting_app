@@ -183,7 +183,7 @@
             // 
             toolStripMenuItem1.Name = "toolStripMenuItem1";
             toolStripMenuItem1.Size = new Size(124, 20);
-            toolStripMenuItem1.Text = "toolStripMenuItem1";
+            toolStripMenuItem1.Text = "ファイルを開く";
             toolStripMenuItem1.Click += toolStripMenuItem1_Click;
             // 
             // process1

@@ -18,6 +18,7 @@ public partial class PieceTableTextBox
             case WM_SETFOCUS:
                 //SetCaret();
                 caretTimer.Start();
+                focusing = true;
 
                 originalContext = ImmGetContext(this.Handle);
                 ImmAssociateContext(this.Handle, originalContext);
@@ -27,6 +28,7 @@ public partial class PieceTableTextBox
             case WM_KILLFOCUS:
                 //disposableCaretControl?.Dispose();
                 caretTimer.Stop();
+                focusing = false;
                 caretVisible = false;
                 Invalidate();
 

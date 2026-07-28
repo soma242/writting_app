@@ -57,7 +57,7 @@ public partial class TextLayoutArray
     */
     private int GetMaxSize()
     {
-        int lineMax = drawerSetting.lineCount - standard_index;
+        int lineMax = LineCount - standard_index;
         return Math.Min(lineMax, _size);
     }
 
@@ -137,18 +137,18 @@ public partial class TextLayoutArray
     //操作位置のLayoutOrigin(位置)を獲得している。
     public float GetControlLayoutOrigin(int index)
     {
-        var pub = GlobalMessagePipe.GetPublisher<ScreenIndex, CaretControl>();
+        //var pub = GlobalMessagePipe.GetPublisher<ScreenIndex, CaretControl>();
 
         //渡されたindex(行)がlayoutArrayの範囲外ならCaretを消す。
         if ((uint)index > (uint)realLast)
         {
             //LogChecker.WriteLog("controlOff");
-            pub.Publish(screenSetting.screenIndex, new CaretControl(false));
+            //pub.Publish(screenSetting.screenIndex, new CaretControl(false));
             return 0f;
         }
         else
         {
-            pub.Publish(screenSetting.screenIndex, new CaretControl(true));
+            //pub.Publish(screenSetting.screenIndex, new CaretControl(true));
 
             //index+1-1
             var span = new Span<WrapperTextLayout>(_array, 0, index);
@@ -364,7 +364,7 @@ public partial class TextLayoutArray
             int remainStart = start + moveLength + 1;
 
             //realLastの更新
-            int lastLine = (drawerSetting.lineCount - 1) - standard_index;
+            int lastLine = (LineCount - 1) - standard_index;
             realLast = Math.Min(realLast, lastLine);
 
             int rebuildLength = realLast - remainStart + 1;
@@ -388,7 +388,7 @@ public partial class TextLayoutArray
             //削除範囲がrealLastまで及んでいる。
 
             //realLastの更新
-            int lastLine = (drawerSetting.lineCount - 1) - standard_index;
+            int lastLine = (LineCount - 1) - standard_index;
             realLast = Math.Min(realLast, lastLine);
 
             //削除範囲のstartとから、realLastまでの範囲を返す

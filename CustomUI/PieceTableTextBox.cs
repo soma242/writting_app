@@ -76,8 +76,10 @@ public partial class PieceTableTextBox : Control, IScreenData
     public ID2D1SolidColorBrush SelectBackBrush => _selectBackBrush;
     public ID2D1SolidColorBrush ScrollBrush => _scrollBrush;
 
+    public FontSetting fontSetting { get; private set; }
 
-    private DirectRender renderData;
+
+    public DirectRender renderData { get; private set; }
 
     /////////
     //Scroll
@@ -141,7 +143,7 @@ public partial class PieceTableTextBox : Control, IScreenData
 
     private const int proportion = 9;
 
-    private PieceTableDrawer drawer;
+    public PieceTableDrawer drawer { get; private set; }
     
 
     //private int lineCount;
@@ -189,20 +191,17 @@ public partial class PieceTableTextBox : Control, IScreenData
     //paintで実際に使用する
     private Rect caretRect;
 
-    private bool caretControl = false;
 
     private const float caretWidth = 2f;
 
-    private bool caretInner;
 
     public int height => Height;
 
     public float heightF { get; private set; }
     public float widthF { get; private set; }
 
+    private bool focusing = false;
 
-
-    private ScreenSetting screenSetting;
 
     private IDisposable disposableChangeFont;
     private IDisposable disposableWidthChange;
@@ -224,7 +223,7 @@ public partial class PieceTableTextBox : Control, IScreenData
         this.ImeMode = ImeMode.On;
 
         SetStyle(ControlStyles.Selectable | ControlStyles.UserMouse | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
-        SetStyle(ControlStyles.OptimizedDoubleBuffer, true);
+        SetStyle(ControlStyles.Opaque, true);
         DoubleBuffered = false;
         TabStop = true;
 
@@ -239,9 +238,9 @@ public partial class PieceTableTextBox : Control, IScreenData
         pastWidth = Width;
         pastHeight = Height;
 
-        int screenIndex = GlobalIndexList.GetScreenIndex();
+        //int screenIndex = GlobalIndexList.GetScreenIndex();
 
-        this.screenSetting = new ScreenSetting(GlobalFontSetting.GetGeneralFont(), screenIndex, this);
+        fontSetting = GlobalFontSetting.GetGeneralFont();
         resizeTimer = new System.Windows.Forms.Timer { Interval = 200 };
         resizeTimer.Tick += (s, e) => { 
             ResizeScreen();
@@ -249,16 +248,14 @@ public partial class PieceTableTextBox : Control, IScreenData
 
         //this.screenSetting = screenSetting;
 
-        LogChecker.WriteLog("fontHeightF: " + screenSetting.halfFontHeightF);
-        caretRect = new Rect(4, 4, caretWidth, screenSetting.halfFontHeightF);
+        //LogChecker.WriteLog("fontHeightF: " + screenSetting.halfFontHeightF);
+        caretRect = new Rect(4f, 4f, caretWidth, fontSetting.font.Size);
 
-        caretInner = true;
 
 
         renderData = new DirectRender();
 
-        drawer = new PieceTableDrawer(screenSetting);
-
+        drawer = null;
 
 
         this.ResumeLayout();
@@ -271,17 +268,15 @@ public partial class PieceTableTextBox : Control, IScreenData
         CreateRenderTarget();
         renderData.SetRenderTarget(_renderTarget, _brush, _backBrush, _selectBackBrush, _scrollBrush);
 
-        drawer.SetRenderData(renderData);
+        drawer?.SetRenderData(renderData);
 
         //初期化なので後で変更。
-        drawer.BuildTextLayouts(this.Size);
+        //drawer.BuildTextLayouts(this.Size);
 
 
 
-        drawer.RequestUpdataPosition();
 
 
-        SubscriberSubscribe();
     }
 
     protected override void OnResize(EventArgs e)
@@ -300,11 +295,11 @@ public partial class PieceTableTextBox : Control, IScreenData
             widthF = (float)ClientSize.Width - scrollBarWidthF;
 
             //TextLayouyの折り返し長さを再設定
-            drawer.SetWidthF();
-
-            drawer.RequestUpdataInner();
+            drawer?.SetWidthF();
 
             pastWidth = Width;
+
+            drawer?.RequestUpdataInner();
 
             Invalidate();
         }
@@ -315,13 +310,24 @@ public partial class PieceTableTextBox : Control, IScreenData
 
             heightF = (float)ClientSize.Height;
 
-            //drawer.SetHeight(ClientSize.Height);
+            drawer?.SetHeight(ClientSize.Height);
 
             pastHeight = Height;
+
+            drawer?.RequestUpdataPosition();
 
             Invalidate();
 
         }
+    }
+
+    public void SetDrawer(PieceTableDrawer drawer)
+    {
+        this.drawer = drawer;
+        this.drawer.SetScreen(this);
+
+        this.drawer.RequestUpdataPosition();
+        Invalidate();
     }
 
 
@@ -329,39 +335,25 @@ public partial class PieceTableTextBox : Control, IScreenData
     {
         if (disposing)
         {
-            DisposeSubscribes();
 
             renderData.Dispose();
         }
         base.Dispose(disposing);
     }
 
-    private void SubscriberSubscribe()
+    public void RequestCaretStart()
     {
-        disposableChangeFont?.Dispose();
-        disposableChangeFont = GlobalMessagePipe.GetSubscriber<ScreenIndex, ChangeScreenFont>().Subscribe(screenSetting.screenIndex, get =>
-        {
-            //CalculateLineCount();
-            drawer.ChangeFont(widthF, this.Height);
-
-            caretRect = new Rect(caretRect.X, caretRect.Y, caretWidth, screenSetting.fontSetting.fontSize);
-
-            drawer.RequestUpdataPosition();
-        });
-
-
-
+        if (focusing)
+            caretTimer.Start();
+    }
+    public void RequestCaretStop()
+    {
+        if (focusing)
+            caretTimer.Stop();
     }
 
-    private void DisposeSubscribes()
-    {
-        disposableChangeFont?.Dispose();
-        disposableWidthChange?.Dispose();
-        disposableHeightChange?.Dispose();
-        disposableCaretControl?.Dispose();
-        //disposableLayoutChange?.Dispose();
 
-    }
+    
     protected override bool IsInputKey(Keys keyData)
     {
         switch (keyData & Keys.KeyCode)
@@ -379,6 +371,8 @@ public partial class PieceTableTextBox : Control, IScreenData
     protected override void OnPaint(PaintEventArgs e)
     {
 
+        if (drawer is null)
+            return;
 
 
         //base.OnPaint(e);
